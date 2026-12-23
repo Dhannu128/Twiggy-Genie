@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "evals": "tsx scripts/evals/run.ts",
+    "traps": "tsx scripts/evals/traps.ts",
     "db:generate": "drizzle-kit generate",
     "db:setup": "tsx scripts/db-setup.ts"
   },
