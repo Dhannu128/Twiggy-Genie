@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { DishArt } from "./DishArt";
 
 export interface Served { dish_id: string; name: string; quantity: number }
@@ -21,7 +20,7 @@ function places(count: number) {
  * The order as a steel plate seen from above. `progress` (0 to 1) fills the rim while food is on its way.
  * It is a picture of the list below it, so screen readers skip it.
  */
-export function Thali({ dishes, progress, children }: { dishes: Served[]; progress?: number; children?: ReactNode }) {
+export function Thali({ dishes, progress }: { dishes: Served[]; progress?: number }) {
   const shown = dishes.slice(0, MOST_SHOWN);
   const spots = places(shown.length);
   return (
@@ -36,6 +35,7 @@ export function Thali({ dishes, progress, children }: { dishes: Served[]; progre
         )}
         <circle cx="200" cy="200" r="178" fill="#c3cdd5" /><circle cx="200" cy="202" r="176" fill="#e9eef2" />
         <path d="M58 150A150 150 0 0 1 150 58" fill="none" stroke="#fff" strokeWidth="9" strokeLinecap="round" />
+        {shown.length === 0 && places(5).map(({ x, y }) => <circle key={`${x},${y}`} cx={x} cy={y} r="52" fill="#dde4e9" stroke="#c3cdd5" strokeWidth="3" />)}
         {shown.map((dish, i) => {
           const { x, y, size } = spots[i]!;
           return (
@@ -49,7 +49,6 @@ export function Thali({ dishes, progress, children }: { dishes: Served[]; progre
           );
         })}
       </svg>
-      {children}
     </div>
   );
 }

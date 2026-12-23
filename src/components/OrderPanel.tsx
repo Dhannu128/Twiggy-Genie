@@ -1,4 +1,6 @@
 "use client";
+import { useEffect, useState } from "react";
+import { countdown } from "@/lib/domain/order-status";
 import { rupees, type Cart, type TrackedOrder } from "./api";
 import { GroupShare } from "./GroupShare";
 import { STAGES, stageOf } from "./OrderTracker";
@@ -22,7 +24,8 @@ export function OrderPanel(props: Props) {
   if (order && order.status !== "CANCELLED") return <Coming order={order} onOrderAgain={props.onOrderAgain} busy={props.busy} />;
   return (
     <div className="panel">
-      <Thali dishes={[]}><p>{cart ? "Your thali is empty" : "Loading your thali"}</p></Thali>
+      <Thali dishes={[]} />
+      <h2>{cart ? "Your thali is empty" : "Loading your thali"}</h2>
       <p className="hint">Dishes land here as you add them. Nothing is ordered until you say yes.</p>
       {props.error && <p className="error" role="alert">{props.error}</p>}
     </div>
@@ -57,20 +60,31 @@ function Filling({ cart, order, address, busy, error, awaitingYes, statedLimit, 
   );
 }
 
+/** Counts down between the server's updates, so the plate always shows that something is happening. */
+function useSecondsLeft(order: TrackedOrder) {
+  const [left, setLeft] = useState(order.simulated_seconds_left);
+  useEffect(() => {
+    setLeft(order.simulated_seconds_left);
+    const timer = setInterval(() => setLeft((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [order]);
+  return left;
+}
+
 function Coming({ order, busy, onOrderAgain }: { order: TrackedOrder; busy: boolean; onOrderAgain: Props["onOrderAgain"] }) {
-  const reached = stageOf(order);
+  const { minutes, done } = countdown(order.promised_eta_minutes, useSecondsLeft(order));
   const delivered = order.status === "DELIVERED";
   return (
     <div className="panel">
-      <Thali dishes={order.items} progress={(reached + 0.5) / (STAGES.length - 0.5)} />
-      <h2 className="now">{STAGES[reached]![1]}</h2>
+      <Thali dishes={order.items} progress={delivered ? 1 : done} />
+      <h2 className="now">{delivered ? "Enjoy your meal" : `${Math.max(1, minutes)} min away`}</h2>
+      <p>{delivered ? "Delivered" : STAGES[stageOf(order)]![1]}. {order.restaurant.name} to {order.delivery_address}</p>
       <ul className="lines">
         {order.items.map((i) => <li key={i.dish_id}><span>{i.quantity} × {i.name}</span><b>{rupees(i.unit_price * i.quantity)}</b></li>)}
       </ul>
-      <p className="total"><span>{order.restaurant.name}</span><b>{rupees(order.total)}</b></p>
-      <p>{delivered ? "Delivered to" : `Promised in ${order.promised_eta_minutes} minutes to`} {order.delivery_address}</p>
-      {!delivered && <p className="hint">This is a demo kitchen, so the stages move faster than real time.</p>}
-      {delivered && <button className="secondary" disabled={busy} onClick={() => onOrderAgain(order)}>Order this again</button>}
+      <p className="total"><span>Total</span><b>{rupees(order.total)}</b></p>
+      {delivered ? <button className="secondary" disabled={busy} onClick={() => onOrderAgain(order)}>Order this again</button>
+        : <p className="hint">This is a demo kitchen, so a minute passes in about four seconds.</p>}
     </div>
   );
 }

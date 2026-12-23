@@ -51,5 +51,11 @@ export function secondsToDelivery(order: OrderTiming, now: Date): number {
   return Math.max(0, Math.round((schedule(order).at(-1)!.at.getTime() - now.getTime()) / 1000));
 }
 
+/** The demo clock squeezed back to the promise: how many of the promised minutes are left, and the share already gone. */
+export function countdown(promisedMinutes: number, secondsLeft: number) {
+  const left = Math.min(1, secondsLeft / (PREPARING_AFTER_S + promisedMinutes * SECONDS_PER_MINUTE));
+  return { minutes: Math.ceil(promisedMinutes * left), done: 1 - left };
+}
+
 /** The kitchen has not started yet, so nothing is wasted. */
 export const canCancel = (status: OrderStatus) => status === "PLACED" || status === "ACCEPTED";

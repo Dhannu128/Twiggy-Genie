@@ -20,3 +20,7 @@ export async function api<T = unknown>(path: string, method = "GET", body?: unkn
 }
 
 export const rupees = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
+
+/** The words that repeat an earlier order. */
+export const orderAgain = (order: TrackedOrder) =>
+  `Order the same again: ${order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")} from ${order.restaurant.name}`;

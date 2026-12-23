@@ -3,7 +3,7 @@ import { useState } from "react";
 import { rupees, type TrackedOrder } from "./api";
 
 export const STAGES = [
-  ["PLACED", "Order placed"], ["ACCEPTED", "Restaurant accepted"], ["PREPARING", "Being cooked"],
+  ["PLACED", "Order placed"], ["ACCEPTED", "Accepted"], ["PREPARING", "Being cooked"],
   ["OUT_FOR_DELIVERY", "On the way"], ["DELIVERED", "Delivered"],
 ] as const;
 

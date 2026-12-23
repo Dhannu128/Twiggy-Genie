@@ -23,17 +23,19 @@ export function GroupMenu({ code }: { code: string }) {
 
   useEffect(() => { send().then(() => setError(""), (e: Error) => setError(e.message)); }, [send]);
 
+  const host = menu?.host === "Guest" ? "your friend" : menu?.host;
+
   async function add({ dish_id, quantity }: CartChange) {
     if (!friend.trim()) throw new Error("Enter your name at the top first, so your friend knows who this is for.");
     await send({ friend: friend.trim(), dish_id, quantity });
-    return `Added to ${menu!.host}’s order`;
+    return `Added to ${host}’s order`;
   }
 
   if (!menu) return <main className="group">{error ? <p className="error" role="alert">{error}</p> : <p role="status">Loading the menu.</p>}</main>;
   return (
     <main className="group">
       <Brand />
-      <h1>Add to {menu.host}’s order from {menu.restaurant}</h1>
+      <h1>Add to {host}’s order from {menu.restaurant}</h1>
       <label className="field">Your name<input value={friend} maxLength={40} onChange={(e) => setFriend(e.target.value)} autoComplete="given-name" /></label>
       <DietFields diet={diet} allergens={allergens} onDiet={setDiet} onAllergens={setAllergens} />
       {error && <p className="error" role="alert">{error}</p>}

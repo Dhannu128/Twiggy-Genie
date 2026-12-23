@@ -1,14 +1,14 @@
 "use client";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isToolUIPart, type UIMessage } from "ai";
-import { ArrowUp, MapPin, Mic, ShieldCheck, Square } from "lucide-react";
+import { ArrowUp, ChevronUp, CircleUser, MapPin, Mic, ShieldCheck, Square, SquarePen } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Drawer } from "vaul";
 import { statedLimit } from "@/agent/spending-limit";
 import type { Diet } from "@/lib/domain/types";
 import type { Favourite } from "@/lib/services/favourites";
-import { api, rupees, type Cart } from "./api";
+import { api, orderAgain, rupees, type Cart } from "./api";
 import { Brand } from "./Brand";
 import { DishArt } from "./DishArt";
 import type { CartChange } from "./DishRows";
@@ -20,7 +20,7 @@ import { useOrders } from "./useOrders";
 import { useVoice, type VoiceLanguage } from "./useVoice";
 import { VegMark } from "./VegMark";
 
-interface Props { userId: string; name: string; address: string; diet: Diet; allergens: string[]; usual: Favourite | null }
+interface Props { userId: string; name: string; address: string; diet: Diet; allergens: string[]; usual: Favourite | null; hour: number; ask: string }
 
 const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
 const readable = (error: Error) => { try { return JSON.parse(error.message).error.message as string; } catch { return error.message; } };
@@ -31,11 +31,15 @@ const CRAVINGS = [
   ["North Indian", "Paneer Butter Masala"], ["Healthy", "Quinoa Salad"], ["Desserts", "Gulab Jamun"],
 ] as const;
 
-export function Chat({ userId, name, address, diet, allergens, usual }: Props) {
+/** A first question that fits the time of day in India. */
+const forNow = (hour: number) =>
+  hour < 5 ? "Something light, it is late" : hour < 11 ? "Breakfast under ₹150" : hour < 16 ? "A quick lunch in 25 minutes" : hour < 19 ? "An evening snack, chatpata" : "Dinner for two under ₹600";
+
+export function Chat({ userId, name, address, diet, allergens, usual, hour, ask }: Props) {
   const storageKey = `twiggy-chat-${userId}`;
   const { messages, setMessages, sendMessage, status, error, stop, regenerate } = useChat({ transport: new DefaultChatTransport({ api: "/api/chat" }) });
   const { orders, refresh: refreshOrders, cancel } = useOrders();
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(ask);
   const [cart, setCart] = useState<Cart | null>(null);
   const [cartError, setCartError] = useState("");
   const [cartBusy, setCartBusy] = useState(false);
@@ -94,11 +98,12 @@ export function Chat({ userId, name, address, diet, allergens, usual }: Props) {
   const submit = (event: FormEvent) => { event.preventDefault(); say(draft); };
   const starters = [
     ...(usual ? [`My usual: ${usual.name} from ${usual.restaurant}`] : []),
-    "Something spicy under ₹300 in 30 minutes", "Kuch halka sa khana hai", "Dinner for two under ₹600",
+    "Something spicy under ₹300 in 30 minutes", "Kuch halka sa khana hai", forNow(hour),
   ].slice(0, 3);
+  const fresh = messages.length === 0;
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
   const newest = orders[0] ?? null;
-  const limits = [DIET_LABEL[diet], ...allergens.map((a) => `no ${a}`)].join(", ");
+  const limits = [DIET_LABEL[diet].toLowerCase(), ...allergens.map((a) => `no ${a}`)].join(", ");
   const show = (m: UIMessage, i: number) => <Message key={m.id} message={m} active={!busy && i === messages.length - 1} busy={busy} cart={cart} orders={orders} limits={limits}
     onSay={say} onCancel={cancel} onChange={changeCart} />;
 
@@ -110,7 +115,7 @@ export function Chat({ userId, name, address, diet, allergens, usual }: Props) {
     <OrderPanel cart={cart} order={newest} address={address} busy={cartBusy || busy} error={cartError} awaitingYes={!busy && awaitsYes(messages.at(-1), cart)} onQuantity={setQuantity} onFriendPick={refreshCart}
       statedLimit={overLimit ? limit : null}
       onCheckout={() => say(overLimit ? `₹${cart!.total} is fine. Show me the order summary` : "Show me the order summary")}
-      onOrderAgain={(o) => say(`Order the same again: ${o.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")} from ${o.restaurant.name}`)} />
+      onOrderAgain={(o) => say(orderAgain(o))} />
   );
 
   return (
@@ -119,35 +124,34 @@ export function Chat({ userId, name, address, diet, allergens, usual }: Props) {
         <Brand />
         <Link className="knows" href="/account" aria-label={`Genie orders for: ${DIET_LABEL[diet]}, ${allergens.length ? `no ${allergens.join(", ")}` : "no allergies"}, ${address}. Change this in your profile.`}>
           <span><VegMark type={diet === "nonveg" ? "nonveg" : diet === "eggetarian" ? "egg" : "veg"} />{DIET_LABEL[diet]}</span>
-          {allergens.length > 0 && <span><ShieldCheck />No {allergens.join(", ")}</span>}
+          {allergens.length > 0 && <span><ShieldCheck /><i>No {allergens.join(", ")}</i></span>}
           <span className="place"><MapPin />{address}</span>
         </Link>
         <nav>
-          {messages.length > 0 && <button className="link" disabled={busy} onClick={() => { sessionStorage.removeItem(storageKey); setMessages([]); }}>New chat</button>}
-          <Link className="link" href="/account">Profile</Link>
+          {!fresh && <button className="link" disabled={busy} onClick={() => { sessionStorage.removeItem(storageKey); setMessages([]); }}><SquarePen aria-hidden="true" /><span>New chat</span></button>}
+          <Link className="link wide" href="/account#assistant">Use it in Claude</Link>
+          <Link className="link" href="/account"><CircleUser aria-hidden="true" /><span>Profile</span></Link>
         </nav>
       </header>
-      <main className="talk">
-        <div className="feed">
-          {messages.length === 0 && (
-            <section className="opening">
-              <h1>What are you hungry for{name === "Guest" ? "" : `, ${name.split(" ")[0]}`}?</h1>
+      <main className={fresh ? "talk fresh" : "talk"}>
+        {fresh ? (
+          <>
+            <h1>What are you hungry for{name === "Guest" ? "" : `, ${name.split(" ")[0]}`}?</h1>
+            <section className="ideas" aria-label="Ideas">
+              <ul className="asks">{starters.map((s) => <li key={s}><button onClick={() => say(s)}>{s}</button></li>)}</ul>
               <ul className="cravings">
                 {CRAVINGS.map(([cuisine, dish]) => <li key={cuisine}><button onClick={() => say(`Show me ${cuisine} dishes`)}><DishArt name={dish} />{cuisine}</button></li>)}
               </ul>
-              <h2>Or say it your way</h2>
-              <ul className="starters">{starters.map((s) => <li key={s}><button onClick={() => say(s)}>{s}</button></li>)}</ul>
             </section>
-          )}
+          </>
+        ) : <div className="feed">
           {messages.slice(0, Math.max(0, lastAsk)).map(show)}
-          {messages.length > 0 && (
             <div className="turn" ref={turn}>
               {messages.slice(Math.max(0, lastAsk)).map((m, i) => show(m, i + Math.max(0, lastAsk)))}
               {status === "submitted" && <p className="working" role="status">Genie is thinking</p>}
               {error && <p className="error" role="alert">{readable(error)} <button className="link" onClick={() => regenerate()}>Try again</button></p>}
             </div>
-          )}
-        </div>
+        </div>}
         <form className="composer" onSubmit={submit}>
           {voice.error && <p className="error" role="alert">{voice.error}</p>}
           <div className="box">
@@ -166,10 +170,12 @@ export function Chat({ userId, name, address, diet, allergens, usual }: Props) {
       <aside className="counter" aria-label="Your order">{panel}</aside>
       {/* On a phone the same panel is a sheet that opens from a bar at the bottom. */}
       <Drawer.Root open={sheetOpen} onOpenChange={setSheetOpen}>
-        <Drawer.Trigger className="peek">
-          <span>{count > 0 ? `${count} on your thali` : newest && newest.status !== "CANCELLED" ? STAGES[stageOf(newest)]![1] : "Your thali is empty"}</span>
-          {count > 0 && <b>{rupees(cart!.total)}</b>}
-        </Drawer.Trigger>
+        {(count > 0 || (newest && newest.status !== "CANCELLED")) && (
+          <Drawer.Trigger className="peek">
+            <span>{count > 0 ? `${count} on your thali, ${rupees(cart!.total)}` : `${newest!.restaurant.name}: ${STAGES[stageOf(newest!)]![1].toLowerCase()}`}</span>
+            <b>{count > 0 ? "View" : "Track"}<ChevronUp aria-hidden="true" /></b>
+          </Drawer.Trigger>
+        )}
         <Drawer.Portal>
           <Drawer.Overlay className="veil" />
           <Drawer.Content className="sheet" aria-describedby={undefined}><Drawer.Handle /><Drawer.Title className="unseen">Your order</Drawer.Title>{panel}</Drawer.Content>

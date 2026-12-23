@@ -1,16 +1,16 @@
 "use client";
+import { ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api } from "./api";
 import { Brand } from "./Brand";
 import { ProfileFields, readProfile } from "./ProfileFields";
 import { Thali } from "./Thali";
-import { VegMark } from "./VegMark";
 
 const SAMPLE = ["Mysore Masala Dosa", "Paneer Butter Masala", "Lemon Rice", "Gulab Jamun", "Sprouts Chaat"].map((name) => ({ dish_id: name, name, quantity: 1 }));
 
 /** The log in page. When an assistant sent the user here, it names that assistant. */
 export function Welcome({ assistant }: { assistant?: string }) {
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup" | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -39,30 +39,40 @@ export function Welcome({ assistant }: { assistant?: string }) {
       <section className="pitch">
         <Brand />
         <h1>Say what you feel like eating. Genie orders it.</h1>
-        <div className="sample">
+        <p className="promise">Every dish is checked against your diet and allergies. Nothing is ordered until you say yes.</p>
+        {/* One order, told once when the page opens: the wish, what was left out, the answer. */}
+        <div className="scene">
           <Thali dishes={SAMPLE} />
-          <p className="mine">Something spicy under ₹300, here in 30 minutes. No peanuts.</p>
-          <p className="reply"><VegMark type="veg" />Mysore Masala Dosa, ₹272. Peanut free and 23 minutes away. Shall I place it?</p>
+          <p className="mine">Something spicy under ₹300, here in 30 minutes</p>
+          <p className="safety"><ShieldCheck aria-hidden="true" />Left out 2 dishes with peanuts</p>
+          <p className="reply">Mysore Masala Dosa, ₹272, is 23 minutes away. Shall I place it?</p>
         </div>
       </section>
       <section className="entry">
         {assistant && <h2>{assistant} wants to order food for you. Log in to decide.</h2>}
         <button className="primary" disabled={busy} onClick={() => enter("/api/auth/demo")}>Try it as a guest</button>
         <p className="hint">No sign-up. You get a sample profile: vegetarian, allergic to peanuts, in Bengaluru.</p>
-        <form onSubmit={submit}>
-          <h2>{mode === "login" ? "Log in" : "Create your account"}</h2>
-          {mode === "signup" && <label className="field">Name<input name="name" required maxLength={80} autoComplete="name" /></label>}
-          <label className="field">Email<input name="email" type="email" required autoComplete="email" /></label>
-          <label className="field">Password
-            <input name="password" type="password" required minLength={mode === "signup" ? 8 : 1} autoComplete={mode === "signup" ? "new-password" : "current-password"} />
-          </label>
-          {mode === "signup" && <ProfileFields />}
-          {error && <p className="error" role="alert">{error}</p>}
-          <button className="secondary" disabled={busy}>{mode === "login" ? "Log in" : "Create account"}</button>
-          <button type="button" className="link" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setError(""); }}>
-            {mode === "login" ? "New here? Create an account" : "Already have an account? Log in"}
-          </button>
-        </form>
+        {mode === null ? (
+          <div className="doors">
+            <button className="secondary" onClick={() => setMode("login")}>Log in</button>
+            <button className="secondary" onClick={() => setMode("signup")}>Create an account</button>
+          </div>
+        ) : (
+          <form key={mode} onSubmit={submit}>
+            <h2>{mode === "login" ? "Log in" : "Create your account"}</h2>
+            {mode === "signup" && <label className="field">Name<input name="name" autoFocus required maxLength={80} autoComplete="name" /></label>}
+            <label className="field">Email<input name="email" type="email" autoFocus={mode === "login"} required autoComplete="email" /></label>
+            <label className="field">Password
+              <input name="password" type="password" required minLength={mode === "signup" ? 8 : 1} autoComplete={mode === "signup" ? "new-password" : "current-password"} />
+            </label>
+            {mode === "signup" && <ProfileFields />}
+            {error && <p className="error" role="alert">{error}</p>}
+            <button className="secondary" disabled={busy}>{mode === "login" ? "Log in" : "Create account"}</button>
+            <button type="button" className="link" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setError(""); }}>
+              {mode === "login" ? "New here? Create an account" : "Already have an account? Log in"}
+            </button>
+          </form>
+        )}
       </section>
     </main>
   );
