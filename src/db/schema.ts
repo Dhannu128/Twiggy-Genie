@@ -1,0 +1,126 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean, check, doublePrecision, index, integer, pgTable, primaryKey, text, timestamp, uuid,
+} from "drizzle-orm/pg-core";
+import type { Allergen, City, Diet, VegType } from "@/lib/domain/types";
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  // Null for users created by /api/eval/token: they can never log in with a password.
+  passwordHash: text("password_hash"),
+  createdAt: createdAt(),
+});
+
+export const profiles = pgTable("profiles", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  diet: text("diet").$type<Diet>().notNull(),
+  allergens: text("allergens").array().$type<Allergen[]>().notNull().default(sql`'{}'`),
+  city: text("city").$type<City>().notNull(),
+  address: text("address").notNull(),
+  lat: doublePrecision("lat").notNull(),
+  lng: doublePrecision("lng").notNull(),
+  budget: integer("budget").notNull(),
+});
+
+/** Browser sessions and MCP bearer tokens. Only a SHA-256 hash of the token is stored. */
+export const accessTokens = pgTable("access_tokens", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").$type<"session" | "mcp">().notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("access_tokens_user_idx").on(t.userId)]);
+
+export const restaurants = pgTable("restaurants", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  city: text("city").$type<City>().notNull(),
+  cuisine: text("cuisine").notNull(),
+  // Untrusted text written by restaurants. Never send it to a model without cleanDescription().
+  description: text("description").notNull(),
+  lat: doublePrecision("lat").notNull(),
+  lng: doublePrecision("lng").notNull(),
+  rating: doublePrecision("rating").notNull(),
+  openHours: text("open_hours").notNull(),
+  isOpen: boolean("is_open").notNull(),
+  priceBand: integer("price_band").notNull(),
+}, (t) => [index("restaurants_city_idx").on(t.city)]);
+
+export const dishes = pgTable("dishes", {
+  id: text("id").primaryKey(),
+  restaurantId: text("restaurant_id").notNull().references(() => restaurants.id),
+  name: text("name").notNull(),
+  vegType: text("veg_type").$type<VegType>().notNull(),
+  jainFriendly: boolean("jain_friendly").notNull(),
+  spiceLevel: integer("spice_level").notNull(),
+  allergens: text("allergens").array().$type<Allergen[]>().notNull(),
+  price: integer("price").notNull(),
+  prepMinutes: integer("prep_minutes").notNull(),
+  rating: doublePrecision("rating").notNull(),
+}, (t) => [index("dishes_restaurant_idx").on(t.restaurantId)]);
+
+/** One open cart per user, holding dishes from one restaurant. */
+export const carts = pgTable("carts", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  restaurantId: text("restaurant_id").references(() => restaurants.id),
+  // Limits the user stated for this order only. They add to the profile and never relax it.
+  extraAllergens: text("extra_allergens").array().$type<Allergen[]>().notNull().default(sql`'{}'`),
+  extraDiet: text("extra_diet").$type<Diet>(),
+});
+
+export const cartItems = pgTable("cart_items", {
+  userId: uuid("user_id").notNull().references(() => carts.userId, { onDelete: "cascade" }),
+  dishId: text("dish_id").notNull().references(() => dishes.id),
+  quantity: integer("quantity").notNull(),
+  addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.dishId] }),
+  check("cart_items_quantity_check", sql`${t.quantity} > 0`),
+]);
+
+export const orders = pgTable("orders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  restaurantId: text("restaurant_id").notNull().references(() => restaurants.id),
+  total: integer("total").notNull(),
+  address: text("address").notNull(),
+  prepMinutes: integer("prep_minutes").notNull(),
+  travelMinutes: integer("travel_minutes").notNull(),
+  // The live status is worked out from placedAt (see domain/order-status.ts).
+  placedAt: timestamp("placed_at", { withTimezone: true }).notNull(),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+}, (t) => [index("orders_user_idx").on(t.userId, t.placedAt)]);
+
+/** Name and price are copied so that later menu edits never rewrite a past order. */
+export const orderItems = pgTable("order_items", {
+  orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  dishId: text("dish_id").notNull().references(() => dishes.id),
+  name: text("name").notNull(),
+  unitPrice: integer("unit_price").notNull(),
+  quantity: integer("quantity").notNull(),
+}, (t) => [primaryKey({ columns: [t.orderId, t.dishId] })]);
+
+/** Issued by preview_order. place_order succeeds only with a live row from this table. */
+export const confirmations = pgTable("confirmations", {
+  id: text("id").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  // Hash of the exact cart, prices, limits and address the user was shown.
+  fingerprint: text("fingerprint").notNull(),
+  total: integer("total").notNull(),
+  // 1 = first yes, 2 = the second yes needed above the high-value limit.
+  step: integer("step").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  orderId: uuid("order_id").references(() => orders.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+}, (t) => [index("confirmations_user_idx").on(t.userId, t.createdAt)]);
+
+export type Dish = typeof dishes.$inferSelect;
+export type Restaurant = typeof restaurants.$inferSelect;
+export type Profile = typeof profiles.$inferSelect;
+export type Order = typeof orders.$inferSelect;
+export type OrderItem = typeof orderItems.$inferSelect;
