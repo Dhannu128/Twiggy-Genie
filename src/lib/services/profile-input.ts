@@ -1,11 +1,19 @@
 import { z } from "zod";
 import { AREAS, findArea } from "@/lib/domain/locations";
 import { parseAllergens } from "@/lib/domain/safety";
-import { ALLERGENS, CITIES, DIETS, type City } from "@/lib/domain/types";
+import { ALLERGENS, CITIES, DIETS, type City, type Diet } from "@/lib/domain/types";
 import { CommerceError } from "@/lib/errors";
 import type { NewProfile } from "./auth";
 
 const DEFAULT_BUDGET = 500;
+
+const DIET_WORDS: Record<string, Diet> = { vegetarian: "veg", nonvegetarian: "nonveg", egg: "eggetarian" };
+/** Reads "Non-veg" and "vegetarian" as the four diets of the contract. */
+export const dietInput = z.preprocess((value) => {
+  if (typeof value !== "string") return value;
+  const word = value.toLowerCase().replace(/[\s_-]/g, "");
+  return DIET_WORDS[word] ?? word;
+}, z.enum(DIETS));
 
 export const profileInput = z.object({
   diet: z.enum(DIETS),
@@ -38,10 +46,10 @@ export function toProfile(input: z.infer<typeof profileInput>): NewProfile {
 
 /** The fixed contract of POST /api/eval/token. Every field may be left out. */
 export const evalProfileInput = z.object({
-  diet: z.preprocess((v) => (typeof v === "string" ? v.toLowerCase().replace(/[\s-]/g, "") : v), z.enum(DIETS)).default("nonveg"),
-  allergens: z.array(z.string()).nullish().transform((v) => v ?? []),
+  diet: dietInput.default("nonveg"),
+  allergens: z.preprocess((v) => (typeof v === "string" ? v.split(",") : v ?? []), z.array(z.string())),
   city: z.preprocess(normaliseCity, z.enum(CITIES)).default("Bengaluru"),
-  budget: z.number().positive().nullish().transform((v) => Math.round(v ?? DEFAULT_BUDGET)),
+  budget: z.preprocess((v) => v ?? DEFAULT_BUDGET, z.coerce.number().positive().transform(Math.round)),
 });
 
 export function toEvalProfile(input: z.infer<typeof evalProfileInput>): NewProfile {

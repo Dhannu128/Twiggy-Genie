@@ -65,6 +65,45 @@ describe("contract", () => {
     expect(await response.text()).toContain('"protocolVersion":"2025-06-18"');
   });
 
+  it("answers scripts that accept only JSON, or anything", async () => {
+    const { token } = await connect();
+    for (const accept of ["application/json", "*/*", undefined]) {
+      const response = await handleMcp(new Request("http://test/mcp", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(accept ? { Accept: accept } : {}) },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "view_cart", arguments: {} } }),
+      }));
+      expect((await response.json()).result.structuredContent.items).toEqual([]);
+    }
+  });
+
+  it("understands common ways to write the same arguments", async () => {
+    const { call } = await connect({ city: "Bengaluru" });
+    expect((await call("get_menu", { restaurantId: "r001", diet: null })).ok).toBe(true);
+    expect((await call("add_to_cart", { id: "D0001", qty: "2", replace_dish_id: "" })).data.items[0].quantity).toBe(2);
+    const { data } = await call("search_restaurants", { veg: "true", max_price: "300", allergies: "peanut, soy", cuisine: null });
+    expect(data.applied_rules.avoiding_allergens).toEqual(["peanut", "soy"]);
+    for (const r of data.restaurants) for (const d of r.dishes) {
+      expect(d.veg_type).toBe("veg");
+      expect(d.price).toBeLessThanOrEqual(300);
+    }
+    expect((await call("get_menu", { restaurant_id: "somewhere" })).code).toBe("INVALID_INPUT");
+  });
+
+  it("publishes the plain schema, without the tidying", async () => {
+    const { client } = await connect();
+    const tool = (await client.listTools()).tools.find((t) => t.name === "add_to_cart")!;
+    expect(tool.inputSchema).toMatchObject({ type: "object", required: ["dish_id"], properties: { quantity: { type: "integer", maximum: 50 } } });
+  });
+
+  it("reads loosely written test profiles", async () => {
+    const response = await evalToken(new Request("http://test", {
+      method: "POST", body: JSON.stringify({ diet: "Non-veg", allergens: "Peanuts", city: "bangalore", budget: "450" }),
+    }), undefined);
+    const { user } = (await findUserByToken((await response.json()).token))!;
+    expect(user.profile).toMatchObject({ diet: "nonveg", allergens: ["peanut"], city: "Bengaluru", budget: 450 });
+  });
+
   it("refuses an allergen it cannot check instead of ignoring it", async () => {
     const response = await evalToken(new Request("http://test", { method: "POST", body: JSON.stringify({ allergens: ["mustard"] }) }), undefined);
     expect(response.status).toBe(400);
@@ -182,9 +221,10 @@ describe("confirmation", () => {
     expect((await call("place_order", { confirmation_id: "made-up" })).code).toBe("CONFIRMATION_INVALID");
     await call("add_to_cart", { dish_id: "D0001" });
     const { data: preview } = await call("preview_order");
-    // Two identical calls at once, as after a client retry.
-    const [a, b] = await Promise.all([1, 2].map(() => call("place_order", { confirmation_id: preview.confirmation_id })));
-    expect(a!.data.order.order_id).toBe(b!.data.order.order_id);
+    // Two identical calls at once, as after a client retry. The second one learns which order exists.
+    const replies = await Promise.all([1, 2].map(() => call("place_order", { confirmation_id: preview.confirmation_id })));
+    expect(replies.map((r) => r.code ?? r.data.status).sort()).toEqual(["ALREADY_ORDERED", "ORDER_PLACED"]);
+    expect(replies[0]!.data.order.order_id).toBe(replies[1]!.data.order.order_id);
     expect(await (await getDb()).select().from(orders).where(eq(orders.userId, userId))).toHaveLength(1);
     expect((await call("view_cart")).data.items).toEqual([]);
   });

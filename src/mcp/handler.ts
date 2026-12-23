@@ -24,5 +24,16 @@ const handler = createMcpHandler((ctx) => buildServer(ctx.authInfo!.extra!.user 
 export async function handleMcp(request: Request): Promise<Response> {
   const auth = await authenticate(request);
   if (auth instanceof Response) return auth;
-  return handler.fetch(request, { authInfo: auth });
+  const accept = request.headers.get("accept") ?? "";
+  if (accept.includes("text/event-stream") && accept.includes("application/json")) return handler.fetch(request, { authInfo: auth });
+
+  // MCP clients must accept both formats, and the SDK answers 406 otherwise. Plain scripts often
+  // accept only JSON or "*/*", so they are served too, with the one result as JSON.
+  const headers = new Headers(request.headers);
+  headers.set("accept", "application/json, text/event-stream");
+  const response = await handler.fetch(new Request(request, { headers }), { authInfo: auth });
+  const isStream = response.headers.get("content-type")?.includes("text/event-stream");
+  if (!isStream || accept.includes("text/event-stream")) return response;
+  const events = (await response.text()).split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim());
+  return new Response(events.filter(Boolean).at(-1), { status: response.status, headers: { "Content-Type": "application/json" } });
 }

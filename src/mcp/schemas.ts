@@ -1,55 +1,60 @@
 import { z } from "zod";
 import { MAX_QUANTITY } from "@/lib/services/cart";
-import { DIETS, VEG_TYPES } from "@/lib/domain/types";
+import { dietInput } from "@/lib/services/profile-input";
+import { VEG_TYPES } from "@/lib/domain/types";
+import { forgiving } from "./arguments";
 
 // ---- Inputs ----
 
+// Coerced, because some models send "2" for 2.
+const number = () => z.coerce.number();
+
 const avoidAllergens = z.array(z.string().max(40)).max(20).optional()
   .describe('Extra allergens the user mentioned now, e.g. ["peanut"]. The profile\'s allergens always apply too.');
-const diet = z.enum(DIETS).optional()
+const diet = dietInput.optional()
   .describe("A stricter diet the user mentioned now. It can only narrow the profile's diet, never relax it.");
-const dishId = z.string().regex(/^D\d{4}$/, "Dish ids look like D0001");
+const dishId = z.string().toUpperCase().regex(/^D\d{4}$/, "Dish ids look like D0001");
 const orderId = z.uuid();
 
 export const inputs = {
-  search_restaurants: z.object({
+  search_restaurants: forgiving(z.object({
     query: z.string().max(200).optional().describe('Dish, cuisine or restaurant words, e.g. "paneer biryani". Leave out prices, times, and words like spicy or light, which have their own filters.'),
     cuisine: z.string().max(40).optional().describe("South Indian, North Indian, Chinese, Street Food, Healthy, Seafood, Biryani or Desserts"),
     veg_only: z.boolean().optional(),
-    max_price: z.number().positive().optional().describe("Highest price of one dish, in rupees"),
-    min_rating: z.number().min(0).max(5).optional().describe("Lowest restaurant rating"),
-    max_eta_minutes: z.number().positive().optional().describe("Preparation plus travel time to the user's address"),
-    min_spice: z.number().int().min(0).max(5).optional().describe("Spice runs from 0 to 5. Use 4 for spicy."),
-    max_spice: z.number().int().min(0).max(5).optional().describe("Use 2 for mild or light"),
+    max_price: number().positive().optional().describe("Highest price of one dish, in rupees"),
+    min_rating: number().min(0).max(5).optional().describe("Lowest restaurant rating"),
+    max_eta_minutes: number().positive().optional().describe("Preparation plus travel time to the user's address"),
+    min_spice: number().int().min(0).max(5).optional().describe("Spice runs from 0 to 5. Use 4 for spicy."),
+    max_spice: number().int().min(0).max(5).optional().describe("Use 2 for mild or light"),
     avoid_allergens: avoidAllergens,
     diet,
     include_closed: z.boolean().optional().describe("Also list closed restaurants. They cannot take orders."),
-    limit: z.number().int().min(1).max(20).optional(),
-  }),
-  get_menu: z.object({
-    restaurant_id: z.string().regex(/^R\d{3}$/, "Restaurant ids look like R001"),
+    limit: number().int().min(1).max(20).optional(),
+  })),
+  get_menu: forgiving(z.object({
+    restaurant_id: z.string().toUpperCase().regex(/^R\d{3}$/, "Restaurant ids look like R001"),
     avoid_allergens: avoidAllergens,
     diet,
-  }),
-  add_to_cart: z.object({
+  })),
+  add_to_cart: forgiving(z.object({
     dish_id: dishId,
-    quantity: z.number().int().min(0).max(MAX_QUANTITY).default(1),
+    quantity: number().int().min(0).max(MAX_QUANTITY).default(1),
     mode: z.enum(["add", "set"]).default("add")
       .describe('"add" raises the quantity. "set" makes it exact, so "make it two" is set with quantity 2, and set with 0 removes the dish.'),
     replace_dish_id: dishId.optional().describe("Swap: remove this dish from the cart in the same step"),
     start_new_cart: z.boolean().default(false).describe("Empty a cart from another restaurant first. Ask the user before using it."),
     avoid_allergens: avoidAllergens,
     diet,
-  }),
-  view_cart: z.object({}),
-  preview_order: z.object({
-    max_total: z.number().positive().optional().describe("The most the user said they want to pay in total. The preview fails above it."),
-  }),
-  place_order: z.object({
+  })),
+  view_cart: forgiving(z.object({})),
+  preview_order: forgiving(z.object({
+    max_total: number().positive().optional().describe("The most the user said they want to pay in total. The preview fails above it."),
+  })),
+  place_order: forgiving(z.object({
     confirmation_id: z.string().min(1).describe("The id from preview_order that the user said yes to"),
-  }),
-  track_order: z.object({ order_id: orderId.optional().describe("Leave out for the newest order") }),
-  cancel_order: z.object({ order_id: orderId }),
+  })),
+  track_order: forgiving(z.object({ order_id: orderId.optional().describe("Leave out for the newest order") })),
+  cancel_order: forgiving(z.object({ order_id: orderId })),
 };
 
 // ---- Outputs ----
@@ -104,7 +109,6 @@ export const outputs = {
   }),
   place_order: z.object({
     status: z.enum(["ORDER_PLACED", "SECOND_CONFIRMATION_REQUIRED"]),
-    already_placed: z.boolean().optional(),
     order: order.optional(),
     message: z.string().optional(),
     total: z.number().optional(),
