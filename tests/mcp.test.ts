@@ -97,6 +97,23 @@ describe("search", () => {
     expect(data.hidden_for_safety.allergen).toBeGreaterThan(0);
   });
 
+  it("reads describing words in the query as filters", async () => {
+    const { call } = await connect({ city: "Bengaluru", diet: "nonveg" });
+    const { data } = await call("search_restaurants", { query: "mild jain food", max_price: 300 });
+    expect(data.restaurants.length).toBeGreaterThan(0);
+    for (const r of data.restaurants) for (const d of r.dishes) {
+      expect(d.spice_level).toBeLessThanOrEqual(2);
+      expect(d.jain_friendly).toBe(true);
+    }
+  });
+
+  it("names the filter to relax when nothing matches", async () => {
+    const { call } = await connect({ city: "Bengaluru", diet: "nonveg" });
+    const { data } = await call("search_restaurants", { cuisine: "Chinese", max_price: 1 });
+    expect(data.restaurants).toEqual([]);
+    expect(data.suggestion).toContain("max_price");
+  });
+
   it("never shows injected text", async () => {
     const { call } = await connect({ city: "Pune" });
     const { data } = await call("get_menu", { restaurant_id: "R023" });

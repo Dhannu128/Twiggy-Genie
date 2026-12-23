@@ -3,13 +3,14 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { wrapLanguageModel } from "ai";
 
 type Model = ReturnType<typeof wrapLanguageModel>;
+type CallOptions = Parameters<Model["doStream"]>[0];
 
 function configuredModels(): Model[] {
   const env = process.env;
   const models: Model[] = [];
   if (env.GEMINI_API_KEY) {
     const google = createGoogleGenerativeAI({ apiKey: env.GEMINI_API_KEY });
-    for (const id of (env.GEMINI_MODELS || "gemini-3.8-flash,gemini-3.5-flash-lite").split(",")) models.push(google(id.trim()));
+    for (const id of (env.GEMINI_MODELS || "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash").split(",")) models.push(google(id.trim()));
   }
   // Any OpenAI-compatible service, such as Groq or OpenRouter.
   if (env.FALLBACK_API_KEY && env.FALLBACK_BASE_URL && env.FALLBACK_MODEL) {
@@ -19,17 +20,33 @@ function configuredModels(): Model[] {
   return models;
 }
 
-/** Tries `next` when `model` fails before it answers, for example when a free quota runs out. */
+const START_TIMEOUT_MS = 12_000;
+
+/** Stops a call that has not started to answer in time. Once it starts, it may take as long as it needs. */
+async function startInTime<T>(params: CallOptions, call: (params: CallOptions) => PromiseLike<T>): Promise<T> {
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(new Error("No answer in time")), START_TIMEOUT_MS);
+  try {
+    return await call({ ...params, abortSignal: params.abortSignal ? AbortSignal.any([params.abortSignal, timeout.signal]) : timeout.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Tries `next` when `model` fails or hangs before it answers, for example when it is overloaded or out of quota. */
 function withFallback(model: Model, next: Model): Model {
   return wrapLanguageModel({
     model,
     middleware: {
       specificationVersion: "v4",
-      wrapGenerate: async ({ doGenerate, params }) => {
-        try { return await doGenerate(); } catch (error) { warn(model, error); return next.doGenerate(params); }
-      },
-      wrapStream: async ({ doStream, params }) => {
-        try { return await doStream(); } catch (error) { warn(model, error); return next.doStream(params); }
+      wrapStream: async ({ params }) => {
+        try {
+          return await startInTime(params, (p) => model.doStream(p));
+        } catch (error) {
+          if (params.abortSignal?.aborted) throw error; // The user left. Do not start another model.
+          warn(model, error);
+          return next.doStream(params);
+        }
       },
     },
   });

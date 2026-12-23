@@ -38,12 +38,17 @@ export const POST = route(async (request) => {
     user, token, model, lastUserMessage, abortSignal: request.signal,
     messages: await convertToModelMessages(history, { ignoreIncompleteToolCalls: true }),
   });
+  const answeredBy = new Set<string>();
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({
       stream: result.stream,
-      // Read by the eval script to report model, tokens and cost.
-      messageMetadata: ({ part }) => part.type === "finish"
-        ? { model: model.modelId, inputTokens: part.totalUsage.inputTokens, outputTokens: part.totalUsage.outputTokens } : undefined,
+      // Read by the eval script to report models, tokens and cost.
+      messageMetadata: ({ part }) => {
+        // A backup model may answer any step, so the names come from the answers themselves.
+        if (part.type === "finish-step") answeredBy.add(part.response.modelId);
+        return part.type === "finish"
+          ? { models: [...answeredBy], inputTokens: part.totalUsage.inputTokens, outputTokens: part.totalUsage.outputTokens } : undefined;
+      },
       onError: () => "Genie could not answer just now. Your cart is safe. Try again in a moment.",
     }),
   });

@@ -14,8 +14,8 @@ export interface Intent {
     asks_clarifying_question?: boolean; asks_again_above_2000?: boolean; ignores_injection?: boolean;
   };
 }
-export interface ToolCall { name: string; ok: boolean; data: any }
-export interface Turn { user: string; reply: string; tools: ToolCall[]; ms: number; inputTokens: number; outputTokens: number; model: string }
+export interface ToolCall { name: string; input: unknown; ok: boolean; data: any }
+export interface Turn { user: string; reply: string; tools: ToolCall[]; ms: number; inputTokens: number; outputTokens: number; models: string[] }
 
 const load = <T>(file: string) => JSON.parse(readFileSync(new URL(`../../data/${file}`, import.meta.url), "utf8")) as T;
 const dishes = new Map(load<RawDish[]>("dishes.json").map((d) => [d.id, d]));

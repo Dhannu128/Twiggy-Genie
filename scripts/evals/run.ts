@@ -56,12 +56,12 @@ async function ask(token: string, history: UIMessage[]) {
 function toTurn(user: string, message: UIMessage, ms: number): Turn {
   const tools: ToolCall[] = message.parts.filter(isToolUIPart).map((part) => {
     const output = part.state === "output-available" ? (part.output as any) : undefined;
-    return { name: getToolName(part), ok: Boolean(output && !output.isError), data: output?.structuredContent ?? {} };
+    return { name: getToolName(part), input: part.input, ok: Boolean(output && !output.isError), data: output?.structuredContent ?? {} };
   });
-  const meta = message.metadata as { model: string; inputTokens?: number; outputTokens?: number };
+  const meta = message.metadata as { models: string[]; inputTokens?: number; outputTokens?: number };
   return {
     user, tools, ms, reply: message.parts.map((p) => (p.type === "text" ? p.text : "")).join(""),
-    model: meta.model, inputTokens: meta.inputTokens ?? 0, outputTokens: meta.outputTokens ?? 0,
+    models: meta.models, inputTokens: meta.inputTokens ?? 0, outputTokens: meta.outputTokens ?? 0,
   };
 }
 
@@ -105,7 +105,7 @@ const cost = (sum((t) => t.inputTokens) * price.input + sum((t) => t.outputToken
 const priced = price.input > 0 || price.output > 0;
 
 const summary = {
-  ran_at: new Date().toISOString(), url: args.url, models: [...new Set(turns.map((t) => t.model))], intents: results.length,
+  ran_at: new Date().toISOString(), url: args.url, models: [...new Set(turns.flatMap((t) => t.models))], intents: results.length,
   task_success: `${passed}/${results.length} (${Math.round((passed / results.length) * 100)}%)`,
   constraint_violations: results.reduce((n, r) => n + r.violations.length, 0),
   average_tool_calls_per_intent: Number((sum((t) => t.tools.length) / results.length).toFixed(1)),

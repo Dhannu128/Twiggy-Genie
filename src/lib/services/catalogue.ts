@@ -58,7 +58,26 @@ export function searchWords(query: string): string[] {
   return query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !FILLER.has(w)).map(singular);
 }
 
-export async function searchCatalogue(profile: Profile, filters: SearchFilters) {
+/**
+ * No dish is named "spicy" or "jain", but agents often put such words in the query. They become
+ * filters here. Dropping them instead would quietly relax what the user asked for.
+ */
+function readDescribingWords(filters: SearchFilters): SearchFilters {
+  const words = (filters.query ?? "").split(/\s+/);
+  const says = (...options: string[]) => words.some((w) => options.includes(w.toLowerCase()));
+  const kept = words.filter((w) => !["spicy", "light", "mild", "jain", "vegetarian"].includes(w.toLowerCase()));
+  return {
+    ...filters,
+    query: kept.join(" ") || undefined,
+    minSpice: filters.minSpice ?? (says("spicy") ? 4 : undefined),
+    maxSpice: filters.maxSpice ?? (says("light", "mild") ? 2 : undefined),
+    vegOnly: filters.vegOnly || says("vegetarian"),
+    extraDiet: says("jain") ? "jain" : filters.extraDiet,
+  };
+}
+
+export async function searchCatalogue(profile: Profile, asked: SearchFilters, explainEmpty = true) {
+  const filters = readDescribingWords(asked);
   const where: SQL[] = [eq(restaurants.city, profile.city)];
   if (!filters.includeClosed) where.push(eq(restaurants.isOpen, true));
   if (filters.cuisine) where.push(sql`position(lower(${filters.cuisine}) in lower(${restaurants.cuisine})) > 0`);
@@ -100,6 +119,7 @@ export async function searchCatalogue(profile: Profile, filters: SearchFilters) 
       dishes: matches.slice(0, DISHES_PER_RESTAURANT).map((m) => presentDish(m.dish, m.eta)),
     };
   });
+  const nothing = found.length === 0 && hidden.allergen + hidden.diet === 0;
   found.sort((a, b) => Number(b.is_open) - Number(a.is_open) || b.rating - a.rating || a.eta_minutes - b.eta_minutes || a.id.localeCompare(b.id));
 
   return {
@@ -108,7 +128,26 @@ export async function searchCatalogue(profile: Profile, filters: SearchFilters) 
     total_restaurants: found.length,
     hidden_for_safety: hidden,
     restaurants: found.slice(0, filters.limit ?? 5),
+    ...(nothing && explainEmpty ? { suggestion: await suggestRelaxing(profile, filters) } : {}),
   };
+}
+
+const RELAXABLE = {
+  query: "query", cuisine: "cuisine", maxPrice: "max_price", minRating: "min_rating",
+  maxEtaMinutes: "max_eta_minutes", minSpice: "min_spice", maxSpice: "max_spice",
+} as const;
+
+/** Names the filter that ruled everything out, so an agent does not have to retry blindly. */
+async function suggestRelaxing(profile: Profile, filters: SearchFilters): Promise<string> {
+  const active = (Object.keys(RELAXABLE) as (keyof typeof RELAXABLE)[]).filter((key) => filters[key] !== undefined);
+  const helpful: string[] = [];
+  for (const key of active) {
+    const { total_restaurants } = await searchCatalogue(profile, { ...filters, [key]: undefined }, false);
+    if (total_restaurants > 0) helpful.push(`${RELAXABLE[key]} (${total_restaurants} restaurants)`);
+  }
+  return helpful.length > 0
+    ? `Nothing matches every filter. Removing one of these finds something: ${helpful.join(", ")}. Tell the user which limit you relaxed.`
+    : `Nothing in ${profile.city} matches, even with any one filter removed. Tell the user, and offer something else.`;
 }
 
 export async function getMenu(profile: Profile, restaurantId: string, extra: { allergens?: Allergen[]; diet?: Diet } = {}) {

@@ -13,7 +13,7 @@ const orderId = z.uuid();
 
 export const inputs = {
   search_restaurants: z.object({
-    query: z.string().max(200).optional().describe('Dish, cuisine or restaurant words, e.g. "paneer biryani". Leave out prices and times.'),
+    query: z.string().max(200).optional().describe('Dish, cuisine or restaurant words, e.g. "paneer biryani". Leave out prices, times, and words like spicy or light, which have their own filters.'),
     cuisine: z.string().max(40).optional().describe("South Indian, North Indian, Chinese, Street Food, Healthy, Seafood, Biryani or Desserts"),
     veg_only: z.boolean().optional(),
     max_price: z.number().positive().optional().describe("Highest price of one dish, in rupees"),
@@ -89,6 +89,7 @@ export const outputs = {
     total_restaurants: z.number(),
     hidden_for_safety: z.object({ allergen: z.number(), diet: z.number() })
       .describe("Dishes that matched the words but break the user's allergy or diet rules"),
+    suggestion: z.string().optional().describe("Present when nothing matched: which filter to relax"),
     restaurants: z.array(restaurant.extend({ eta_minutes: z.number(), matching_dish_count: z.number(), dishes: z.array(dish) })),
   }),
   get_menu: z.object({
