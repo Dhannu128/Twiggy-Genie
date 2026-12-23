@@ -31,13 +31,51 @@ npx @modelcontextprotocol/inspector --cli http://localhost:3000/mcp --transport 
   --header "Authorization: Bearer <token>" --method tools/list
 ```
 
-## Status
+## Turn on Genie's chat
+
+The MCP server and the API work without a model. The chat needs one: copy `.env.example` to `.env.local` and set `GEMINI_API_KEY`. You can also set an OpenAI-compatible fallback for when Gemini fails or runs out of quota.
+
+## Test logins
+
+Choose the guest option on the first screen, or sign up with any email address. No email is sent. For MCP clients, use the test token above, or create a token on the Account page.
+
+## Tests and evals
+
+```bash
+npm test          # rules, MCP contract, confirmation and Genie's yes check
+npm run evals     # 40 sample intents end to end; the app must be running with a model key
+```
+
+The eval script plays the user over HTTP and reports task success, constraint violations, average tool calls, latency and cost. It grades against the dataset files and does not use the app's own safety code, so a bug there cannot approve itself. To get costs, set `EVAL_INPUT_PRICE` and `EVAL_OUTPUT_PRICE` in US dollars per million tokens.
+
+**Results:** not run with a real model yet.
+
+## Feature status
 
 | Item | State |
 | --- | --- |
-| M1 Auth and profile | API done, screens next |
-| M2 Commerce API | Done |
-| M3 MCP server | Done |
-| M4 Genie agent | Not started |
-| M5 Guardrails in code | Done in the MCP server |
-| M6 Evals | Not started |
+| M1 Auth and profile | Done |
+| M2 Commerce API and order simulator | Done |
+| M3 MCP server | Done, checked with MCP Inspector |
+| M4 Genie agent | Built and tested with a scripted model. Real-model test pending |
+| M5 Guardrails in code | Done |
+| M6 Evals | Script done. Real-model results pending |
+| G1 Streaming and tool trace | Done |
+| G2 Preference memory | Done: the profile and most-ordered dishes reach Genie |
+| G3 Live tracking in the chat | Done, over server-sent events |
+| Bonus: voice | Built, not yet tested with a microphone |
+| Bonus: Hinglish | Built into the prompt and the yes check. Real-model test pending |
+| Bonus: time-of-day suggestions | Built into the prompt. Real-model test pending |
+| Bonus: group orders | Not started |
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the data model and the trade-offs.
+
+## AI usage log
+
+| Phase | What AI did |
+| --- | --- |
+| Research | Claude read the brief and proposed the plan and stack, which I approved |
+| 1 to 3: database, API, MCP server | Claude Code wrote the code and tests |
+| 4: Genie and the screens | Claude Code wrote the code and checked it in a browser with a scripted model |
+| 5: evals | Claude Code wrote the eval script |
+| Documents | Claude Code drafted this file and ARCHITECTURE.md |
