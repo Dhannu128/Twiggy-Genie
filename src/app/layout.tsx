@@ -1,8 +1,18 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Anek_Devanagari, Anek_Latin } from "next/font/google";
 import type { ReactNode } from "react";
+import "./globals.css";
 
-export const metadata: Metadata = { title: "Twiggy Genie", description: "Order food by chatting, from any AI assistant." };
+// Two cuts of one Indian type family, so English and Hindi replies look like one voice.
+const latin = Anek_Latin({ subsets: ["latin", "latin-ext"], axes: ["wdth"], variable: "--font-latin" });
+const devanagari = Anek_Devanagari({ subsets: ["devanagari"], variable: "--font-devanagari" });
+
+export const metadata: Metadata = {
+  title: "Twiggy Genie",
+  description: "Say what you feel like eating. Genie finds it, checks it against your diet and allergies, and orders after your yes.",
+};
+export const viewport: Viewport = { themeColor: "#0c4a36" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="en"><body>{children}</body></html>;
+  return <html lang="en" className={`${latin.variable} ${devanagari.variable}`}><body>{children}</body></html>;
 }

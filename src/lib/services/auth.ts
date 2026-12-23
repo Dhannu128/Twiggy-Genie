@@ -63,15 +63,18 @@ export async function logIn(email: string, password: string): Promise<string> {
   return createToken(user.id, "session");
 }
 
-/** Backs POST /api/eval/token: a fresh, isolated user with an MCP token and no password. */
-export async function createEvalUser(profile: NewProfile): Promise<string> {
+async function createGuest(name: string, kind: "session" | "mcp", profile: NewProfile): Promise<string> {
   return (await getDb()).transaction(async (tx) => {
-    const email = `eval-${randomBytes(12).toString("hex")}@eval.invalid`;
-    const [user] = await tx.insert(users).values({ email, name: "Eval user" }).returning({ id: users.id });
+    const email = `guest-${randomBytes(12).toString("hex")}@guest.invalid`;
+    const [user] = await tx.insert(users).values({ email, name }).returning({ id: users.id });
     await tx.insert(profiles).values({ userId: user!.id, ...profile });
-    return insertToken(tx, user!.id, "mcp");
+    return insertToken(tx, user!.id, kind);
   });
 }
+
+/** Backs POST /api/eval/token: a fresh, isolated user with an MCP token and no password. */
+export const createEvalUser = (profile: NewProfile) => createGuest("Eval user", "mcp", profile);
+export const createDemoUser = (profile: NewProfile) => createGuest("Guest", "session", profile);
 
 export async function findUserByToken(token: string): Promise<{ user: CurrentUser; expiresAt: Date } | null> {
   const [row] = await (await getDb())

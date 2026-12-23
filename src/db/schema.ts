@@ -10,7 +10,7 @@ export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
-  // Null for users created by /api/eval/token: they can never log in with a password.
+  // Null for test and demo users, who can never log in with a password.
   passwordHash: text("password_hash"),
   createdAt: createdAt(),
 });
@@ -118,6 +118,13 @@ export const confirmations = pgTable("confirmations", {
   orderId: uuid("order_id").references(() => orders.id, { onDelete: "cascade" }),
   createdAt: createdAt(),
 }, (t) => [index("confirmations_user_idx").on(t.userId, t.createdAt)]);
+
+/** One row per message to Genie, used for rate limiting. */
+export const chatTurns = pgTable("chat_turns", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+}, (t) => [index("chat_turns_user_idx").on(t.userId, t.createdAt)]);
 
 export type Dish = typeof dishes.$inferSelect;
 export type Restaurant = typeof restaurants.$inferSelect;

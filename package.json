@@ -12,18 +12,25 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "evals": "tsx scripts/evals/run.ts",
     "db:generate": "drizzle-kit generate",
     "db:setup": "tsx scripts/db-setup.ts"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.148",
+    "@ai-sdk/mcp": "^2.0.121",
+    "@ai-sdk/openai-compatible": "^3.0.111",
+    "@ai-sdk/react": "^4.0.214",
     "@electric-sql/pglite": "^0.6.4",
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/server": "^2.6.0",
+    "ai": "^7.1.18",
     "drizzle-orm": "^0.45.4",
     "next": "^16.5.3",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
