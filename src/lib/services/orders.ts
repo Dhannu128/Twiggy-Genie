@@ -64,9 +64,11 @@ export async function placeOrder(userId: string, profile: Profile, confirmationI
     if (!confirmation) {
       throw new CommerceError("CONFIRMATION_INVALID", "This confirmation id is not valid. Call preview_order and ask the user to confirm.");
     }
-    // A retry after a lost response returns the first order instead of creating another.
+    // An id works once. A retry after a lost response still learns which order it placed.
     if (confirmation.orderId) {
-      return { status: "ORDER_PLACED" as const, already_placed: true, order: await loadOrder(tx, userId, confirmation.orderId) };
+      throw new CommerceError("ALREADY_ORDERED", "This confirmation id already placed the order below. Nothing new was ordered.", {
+        order: await loadOrder(tx, userId, confirmation.orderId),
+      });
     }
     if (confirmation.usedAt) {
       throw new CommerceError("CONFIRMATION_INVALID", "This confirmation id was already used. Use the newest one, or call preview_order again.");
@@ -103,7 +105,7 @@ export async function placeOrder(userId: string, profile: Profile, confirmationI
     await tx.update(confirmations).set({ usedAt: now, orderId: order!.id }).where(eq(confirmations.id, confirmation.id));
     await clearCart(tx, userId);
     await closeGroup(tx, userId);
-    return { status: "ORDER_PLACED" as const, already_placed: false, order: await loadOrder(tx, userId, order!.id) };
+    return { status: "ORDER_PLACED" as const, order: await loadOrder(tx, userId, order!.id) };
   });
 }
 
