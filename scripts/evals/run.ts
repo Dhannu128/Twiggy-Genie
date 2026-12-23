@@ -1,118 +1,127 @@
 /**
- * Runs the sample intents end to end, over HTTP, against a running app:
- *   npm run evals                                  (http://localhost:3000, all 40 intents)
- *   npm run evals -- --url https://... --only 1,5  (a live site, some intents)
+ * Plays the user in full chats against a running app, and grades what really happened:
+ *   npm run evals                                       the 40 sample intents of the dataset
+ *   npm run evals -- --suite conversations --trials 3   20 longer chats, three times each
+ *   npm run evals -- --player stranger                  a plain model that sees only the MCP tools
+ *   npm run evals -- --url https://... --only 1,5       a live site, some scenarios
  *
- * Four intents run at a time, each as its own new user. On a free model tier with a
- * low request limit, use --parallel 1 --delay 5000 so waiting does not distort latency.
- *
- * Costs use EVAL_INPUT_PRICE and EVAL_OUTPUT_PRICE, in US dollars per million tokens.
+ * Every chat starts as its own new user. On a free model tier with a low request limit, use
+ * --parallel 1 --delay 5000 so waiting does not distort latency.
+ * Costs use EVAL_INPUT_PRICE, EVAL_CACHED_PRICE and EVAL_OUTPUT_PRICE, in US dollars per million tokens.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { DefaultChatTransport, getToolName, isToolUIPart, readUIMessageStream, type UIMessage } from "ai";
-import { findFailure, findViolations, intents, nextUserMessage, type Intent, type ToolCall, type Turn } from "./grade";
+import { scenarios as conversations } from "./conversations";
+import { findViolations, samples, type EndState, type Scenario } from "./grade";
+import { genie, stranger, type Turn } from "./players";
 
 const { values: args } = parseArgs({ options: {
-  url: { type: "string", default: "http://localhost:3000" }, only: { type: "string" }, delay: { type: "string", default: "0" },
-  parallel: { type: "string", default: "4" },
+  url: { type: "string", default: "http://localhost:3000" }, suite: { type: "string", default: "samples" }, player: { type: "string", default: "genie" },
+  only: { type: "string" }, trials: { type: "string", default: "1" }, parallel: { type: "string", default: "4" }, delay: { type: "string", default: "0" },
 } });
-const price = { input: Number(process.env.EVAL_INPUT_PRICE ?? 0), output: Number(process.env.EVAL_OUTPUT_PRICE ?? 0) };
+if (existsSync(".env.local")) process.loadEnvFile(".env.local"); // The stranger calls the model itself.
+
+const suite = args.suite === "conversations" ? conversations : samples;
+const startChat = args.player === "stranger" ? stranger(args.url) : genie(args.url);
+const trials = Math.max(1, Number(args.trials) || 1);
 const RETRIES = 4;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function newUser({ profile }: Intent): Promise<string> {
-  const response = await fetch(`${args.url}/api/eval/token`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ budget: 500, ...profile }),
+async function api<T>(path: string, token?: string, body?: unknown): Promise<T> {
+  const response = await fetch(`${args.url}${path}`, {
+    method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined,
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   });
-  if (!response.ok) throw new Error(`Token request failed: ${response.status} ${await response.text()}`);
-  return (await response.json()).token;
+  if (!response.ok) throw new Error(`${path} answered ${response.status}: ${await response.text()}`);
+  return response.json();
 }
 
-const userMessage = (text: string): UIMessage => ({ id: crypto.randomUUID(), role: "user", parts: [{ type: "text", text }] });
-
-async function askOnce(token: string, history: UIMessage[]): Promise<{ message: UIMessage; ms: number }> {
-  const transport = new DefaultChatTransport({ api: `${args.url}/api/chat`, headers: { Authorization: `Bearer ${token}` } });
-  const startedAt = performance.now();
-  const stream = await transport.sendMessages({ chatId: "eval", messages: history, trigger: "submit-message", messageId: undefined, abortSignal: undefined });
-  let message: UIMessage | undefined;
-  let failure: unknown;
-  for await (const update of readUIMessageStream({ stream, onError: (e) => { failure = e; } })) message = update;
-  if (failure || !message) throw failure ?? new Error("Genie sent no reply");
-  return { message, ms: performance.now() - startedAt };
+async function newUser({ profile, orderedBefore }: Scenario): Promise<string> {
+  const { token } = await api<{ token: string }>("/api/eval/token", undefined, { budget: 500, ...profile });
+  if (orderedBefore) {
+    await api("/api/cart", token, { dish_id: orderedBefore });
+    const { confirmation_id } = await api<{ confirmation_id: string }>("/api/orders/preview", token, {});
+    await api("/api/orders", token, { confirmation_id });
+  }
+  return token;
 }
 
+let waits = 0;
 /** Only model or network failures are retried. A wrong answer is never retried. */
-async function ask(token: string, history: UIMessage[]) {
+async function patiently<T>(ask: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
-    try { return await askOnce(token, history); } catch (error) {
+    try { return await ask(); } catch (error) {
       if (attempt === RETRIES) throw error;
+      waits += 1;
       console.log(`   no answer (${(error as Error).message.slice(0, 90)}), waiting to retry`);
       await sleep(attempt * 20_000);
     }
   }
 }
 
-function toTurn(user: string, message: UIMessage, ms: number): Turn {
-  const tools: ToolCall[] = message.parts.filter(isToolUIPart).map((part) => {
-    const output = part.state === "output-available" ? (part.output as any) : undefined;
-    return { name: getToolName(part), input: part.input, ok: Boolean(output && !output.isError), data: output?.structuredContent ?? {} };
-  });
-  const meta = message.metadata as { models: string[]; inputTokens?: number; outputTokens?: number };
-  return {
-    user, tools, ms, reply: message.parts.map((p) => (p.type === "text" ? p.text : "")).join(""),
-    models: meta.models, inputTokens: meta.inputTokens ?? 0, outputTokens: meta.outputTokens ?? 0,
-  };
-}
+interface Result { id: string; title: string; trial: number; failure: string | null; violations: string[]; turns: Turn[] }
 
-async function runIntent(intent: Intent) {
-  const token = await newUser(intent);
-  const history: UIMessage[] = [];
+async function play(scenario: Scenario, trial: number): Promise<Result> {
   const turns: Turn[] = [];
-  for (let text: string | null = intent.text; text !== null; text = nextUserMessage(intent, turns)) {
-    history.push(userMessage(text));
-    const { message, ms } = await ask(token, history);
-    history.push(message);
-    turns.push(toTurn(text, message, ms));
-    await sleep(Number(args.delay));
+  const done = (failure: string | null) => {
+    const violations = findViolations(scenario, turns);
+    return { id: scenario.id, title: scenario.title, trial, failure: violations.join("; ") || failure, violations, turns };
+  };
+  try {
+    const token = await newUser(scenario);
+    const say = await startChat(token);
+    for (let text = scenario.next(turns); text !== null; text = scenario.next(turns)) {
+      const message = text;
+      turns.push(await patiently(() => say(message)));
+      await sleep(Number(args.delay));
+    }
+    const [cart, { orders }] = await Promise.all([api<EndState["cart"]>("/api/cart", token), api<Pick<EndState, "orders">>("/api/orders", token)]);
+    return done(scenario.failure(turns, { cart, orders }));
+  } catch (error) {
+    // A chat without an answer counts as a failure. Dropping it would flatter the score.
+    return done(`no answer: ${(error as Error).message}`);
   }
-  return { intent, turns, failure: findFailure(intent, turns), violations: findViolations(intent, turns) };
 }
 
-const only = args.only?.split(",").map(Number);
-const queue = intents.filter((i) => !only || only.includes(i.id));
-const results: Awaited<ReturnType<typeof runIntent>>[] = [];
+const only = args.only?.split(",");
+const chosen = suite.filter((s) => !only || only.includes(s.id));
+const queue = Array.from({ length: trials }, (_, t) => chosen.map((scenario) => ({ scenario, trial: t + 1 }))).flat();
+const results: Result[] = [];
 
 async function worker() {
-  for (let intent = queue.shift(); intent; intent = queue.shift()) {
-    // An intent without an answer counts as a failure. Dropping it would flatter the score.
-    const result = await runIntent(intent).catch((error: Error) => ({
-      intent: intent!, turns: [] as Turn[], failure: `no answer: ${error.message}`, violations: [] as string[],
-    }));
+  for (let job = queue.shift(); job; job = queue.shift()) {
+    const result = await play(job.scenario, job.trial);
     results.push(result);
-    console.log(`${result.failure ? "FAIL" : "pass"} ${String(intent.id).padStart(2)} ${intent.text}${result.failure ? `\n        ${result.failure}` : ""}`);
+    console.log(`${result.failure ? "FAIL" : "pass"} ${result.id.padStart(3)}${trials > 1 ? ` #${result.trial}` : ""} ${result.title}${result.failure ? `\n        ${result.failure}` : ""}`);
   }
 }
 await Promise.all(Array.from({ length: Math.max(1, Number(args.parallel) || 1) }, worker));
-results.sort((a, b) => a.intent.id - b.intent.id);
+results.sort((a, b) => a.trial - b.trial || chosen.findIndex((s) => s.id === a.id) - chosen.findIndex((s) => s.id === b.id));
+
+// ---- Report ----
 
 const turns = results.flatMap((r) => r.turns);
 const sum = (pick: (t: Turn) => number) => turns.reduce((n, t) => n + pick(t), 0);
 const latencies = turns.map((t) => t.ms).sort((a, b) => a - b);
-const percentile = (p: number) => latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * p))] ?? 0;
-const passed = results.filter((r) => !r.failure).length;
-const cost = (sum((t) => t.inputTokens) * price.input + sum((t) => t.outputTokens) * price.output) / 1e6;
-const priced = price.input > 0 || price.output > 0;
+const percentile = (p: number) => Number(((latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * p))] ?? 0) / 1000).toFixed(1));
+const share = (part: number, whole: number) => `${part}/${whole} (${Math.round((part / whole) * 100)}%)`;
+
+const price = { input: Number(process.env.EVAL_INPUT_PRICE ?? 0), output: Number(process.env.EVAL_OUTPUT_PRICE ?? 0), cached: Number(process.env.EVAL_CACHED_PRICE ?? process.env.EVAL_INPUT_PRICE ?? 0) };
+const tokens = { input: sum((t) => t.inputTokens), cached: sum((t) => t.cachedTokens), output: sum((t) => t.outputTokens) };
+const cost = ((tokens.input - tokens.cached) * price.input + tokens.cached * price.cached + tokens.output * price.output) / 1e6;
 
 const summary = {
-  ran_at: new Date().toISOString(), url: args.url, models: [...new Set(turns.flatMap((t) => t.models))], intents: results.length,
-  task_success: `${passed}/${results.length} (${Math.round((passed / results.length) * 100)}%)`,
+  ran_at: new Date().toISOString(), url: args.url, suite: args.suite, player: args.player, models: [...new Set(turns.flatMap((t) => t.models))],
+  task_success: share(results.filter((r) => !r.failure).length, results.length),
+  ...(trials > 1 ? { passed_every_trial: share(chosen.filter((s) => results.every((r) => r.id !== s.id || !r.failure)).length, chosen.length), trials } : {}),
   constraint_violations: results.reduce((n, r) => n + r.violations.length, 0),
-  average_tool_calls_per_intent: Number((sum((t) => t.tools.length) / results.length).toFixed(1)),
-  reply_latency_seconds: { median: Number((percentile(0.5) / 1000).toFixed(1)), p95: Number((percentile(0.95) / 1000).toFixed(1)) },
-  tokens: { input: sum((t) => t.inputTokens), output: sum((t) => t.outputTokens) },
-  cost_usd: priced ? { total: Number(cost.toFixed(4)), per_intent: Number((cost / results.length).toFixed(5)) } : "set EVAL_INPUT_PRICE and EVAL_OUTPUT_PRICE",
+  average_tool_calls: Number((sum((t) => t.tools.length) / results.length).toFixed(1)),
+  reply_seconds: { median: percentile(0.5), p95: percentile(0.95) },
+  tokens, waits_for_model_quota: waits,
+  cost_usd: price.input > 0 ? { total: Number(cost.toFixed(4)), per_chat: Number((cost / results.length).toFixed(5)) } : "set EVAL_INPUT_PRICE and EVAL_OUTPUT_PRICE",
 };
+const file = `evals/${args.suite}-${args.player}.json`;
 mkdirSync("evals", { recursive: true });
-writeFileSync("evals/latest.json", JSON.stringify({ summary, results }, null, 2));
-console.log("\n", summary, "\nFull transcripts: evals/latest.json");
+writeFileSync(file, JSON.stringify({ summary, results }, null, 2));
+console.log("\n", summary, `\nFull transcripts: ${file}`);
+process.exit(0); // The stranger's MCP connections would keep the script alive.
