@@ -8,7 +8,8 @@ import { VegMark } from "./VegMark";
 
 const SAMPLE = ["Mysore Masala Dosa", "Paneer Butter Masala", "Lemon Rice", "Gulab Jamun", "Sprouts Chaat"].map((name) => ({ dish_id: name, name, quantity: 1 }));
 
-export function Welcome() {
+/** The log in page. When an assistant sent the user here, it names that assistant. */
+export function Welcome({ assistant }: { assistant?: string }) {
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -18,7 +19,7 @@ export function Welcome() {
     setError("");
     try {
       await api(path, "POST", body);
-      window.location.assign("/");
+      window.location.reload(); // The same address now shows what they came for.
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
@@ -45,6 +46,7 @@ export function Welcome() {
         </div>
       </section>
       <section className="entry">
+        {assistant && <h2>{assistant} wants to order food for you. Log in to decide.</h2>}
         <button className="primary" disabled={busy} onClick={() => enter("/api/auth/demo")}>Try it as a guest</button>
         <p className="hint">No sign-up. You get a sample profile: vegetarian, allergic to peanuts, in Bengaluru.</p>
         <form onSubmit={submit}>

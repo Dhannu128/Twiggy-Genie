@@ -188,6 +188,9 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .entry form { display: grid; gap: 1rem; margin-top: 1.25rem; padding-top: 1.75rem; border-top: 1.5px solid var(--steel); }
 .entry .link { justify-self: start; }
 
+.connect { min-height: 100dvh; max-width: 40rem; margin-inline: auto; padding: clamp(1.5rem, 5vw, 4.5rem); display: grid; align-content: center; justify-items: start; gap: 1.25rem; }
+.connect form { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+
 .group { max-width: 58rem; margin-inline: auto; padding: clamp(1.25rem, 4vw, 2.5rem); display: grid; gap: 1.5rem; }
 .group .field { max-width: 24rem; }
 .group .dishes { margin-top: 1rem; }
@@ -202,7 +205,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .history .dish-art { grid-row: span 2; }
 .history span { color: var(--quiet); font-size: 0.95rem; }
 .token { padding: 1rem; background: var(--steel-light); border-radius: 10px; }
-.token code { display: block; font-weight: 700; margin-bottom: 0.4rem; }
+.token code { display: block; font-size: 1em; font-weight: 700; user-select: all; }
 
 @media (max-width: 1200px) { .knows .place { display: none; } }
 @media (max-width: 900px) {

@@ -8,7 +8,7 @@ import { assertUnderLimit, recordEvent } from "./rate-limit";
 
 const scrypt = promisify(scryptCallback) as (password: string, salt: Buffer, length: number) => Promise<Buffer>;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const TOKEN_LIFETIME_MS = { session: 14 * DAY_MS, mcp: 60 * DAY_MS };
+export const TOKEN_LIFETIME_MS = { session: 14 * DAY_MS, mcp: 60 * DAY_MS };
 
 export interface CurrentUser { id: string; email: string; name: string; profile: Profile }
 export type NewProfile = Omit<Profile, "userId">;
@@ -94,6 +94,10 @@ export async function findUserByToken(token: string): Promise<{ user: CurrentUse
 
 export async function revokeToken(token: string): Promise<void> {
   await (await getDb()).delete(accessTokens).where(eq(accessTokens.tokenHash, hashToken(token)));
+}
+
+export async function disconnectAssistants(userId: string): Promise<void> {
+  await (await getDb()).delete(accessTokens).where(and(eq(accessTokens.userId, userId), eq(accessTokens.kind, "mcp")));
 }
 
 export async function updateProfile(userId: string, profile: NewProfile): Promise<void> {

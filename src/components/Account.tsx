@@ -8,9 +8,10 @@ import { Brand } from "./Brand";
 import { DishArt } from "./DishArt";
 import { ProfileFields, readProfile } from "./ProfileFields";
 
-export function Account({ name, profile, orders }: { name: string; profile: NewProfile; orders: TrackedOrder[] }) {
+export function Account({ name, profile, orders, mcpLink }: { name: string; profile: NewProfile; orders: TrackedOrder[]; mcpLink: string }) {
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [token, setToken] = useState("");
+  const [disconnected, setDisconnected] = useState(false);
   // Stored as "street, area, city". The area is found by its coordinates.
   const area = AREAS[profile.city].find((a) => a.lat === profile.lat && a.lng === profile.lng)?.name;
   const street = profile.address.replace(`, ${area}, ${profile.city}`, "");
@@ -23,6 +24,7 @@ export function Account({ name, profile, orders }: { name: string; profile: NewP
     } catch (e) { setNote({ ok: false, text: (e as Error).message }); }
   }
   async function newToken() { setToken((await api<{ token: string }>("/api/tokens", "POST")).token); }
+  async function disconnect() { await api("/api/tokens", "DELETE"); setToken(""); setDisconnected(true); }
   async function logOut() { await api("/api/auth/logout", "POST"); window.location.assign("/"); }
 
   return (
@@ -46,8 +48,14 @@ export function Account({ name, profile, orders }: { name: string; profile: NewP
             ))}</ul>
           )}
           <h2>Order from another assistant</h2>
-          <p>Connect Cursor, MCP Inspector or any MCP client to <code>/mcp</code> on this site with a personal token. It carries your diet and allergies with it.</p>
-          {token ? <p className="token"><code>{token}</code> Copy it now. It is shown only once and works for 60 days.</p> : <button className="secondary" onClick={newToken}>Create a token</button>}
+          <p>Add this link as a connector (an MCP server) in Claude, ChatGPT, Cursor or VS Code. You log in here once and press Allow. Your diet and allergies come along.</p>
+          <p className="token"><code>{mcpLink}</code></p>
+          {token
+            ? <p className="token"><code>{token}</code> Copy it now. It is shown only once and works for 60 days.</p>
+            : <p className="hint">Does the app ask for a token instead? <button className="link" onClick={newToken}>Create a token</button></p>}
+          <p className="hint">{disconnected
+            ? <span role="status">Every assistant is disconnected. Connect one again whenever you like.</span>
+            : <button className="link" onClick={disconnect}>Disconnect every assistant</button>}</p>
         </section>
       </main>
     </div>

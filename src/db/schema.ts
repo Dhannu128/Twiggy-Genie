@@ -35,6 +35,16 @@ export const accessTokens = pgTable("access_tokens", {
   createdAt: createdAt(),
 }, (t) => [index("access_tokens_user_idx").on(t.userId)]);
 
+/** One-time codes for connecting an assistant such as Claude. The user's Allow creates one, and the assistant swaps it for a token. */
+export const oauthCodes = pgTable("oauth_codes", {
+  codeHash: text("code_hash").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  clientId: text("client_id").notNull(),
+  redirectUri: text("redirect_uri").notNull(),
+  codeChallenge: text("code_challenge").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
 export const restaurants = pgTable("restaurants", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),

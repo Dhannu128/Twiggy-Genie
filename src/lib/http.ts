@@ -19,6 +19,13 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   return token ? (await findUserByToken(token))?.user ?? null : null;
 }
 
+/** The address the visitor sees. Behind a proxy, request.url can hold an internal one. */
+export function publicOrigin(headers: Headers): string {
+  const host = headers.get("x-forwarded-host") ?? headers.get("host") ?? "localhost";
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(host);
+  return `${headers.get("x-forwarded-proto")?.split(",")[0] ?? (local ? "http" : "https")}://${host}`;
+}
+
 /** Accepts the web session cookie or the same bearer token that MCP uses. */
 export async function requireUser(request: Request): Promise<CurrentUser> {
   const bearer = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];

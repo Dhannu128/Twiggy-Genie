@@ -1,6 +1,7 @@
 import {
-  createMcpHandler, OAuthError, OAuthErrorCode, requireBearerAuth, type AuthInfo,
+  createMcpHandler, getOAuthProtectedResourceMetadataUrl, OAuthError, OAuthErrorCode, requireBearerAuth, type AuthInfo,
 } from "@modelcontextprotocol/server";
+import { publicOrigin } from "@/lib/http";
 import { findUserByToken, type CurrentUser } from "@/lib/services/auth";
 import { buildServer } from "./server";
 
@@ -14,7 +15,11 @@ async function verifyAccessToken(token: string): Promise<AuthInfo> {
   };
 }
 
-const authenticate = requireBearerAuth({ verifier: { verifyAccessToken } });
+/** Without a valid token the answer is 401, with the address that tells an assistant how to get one. */
+const authenticate = (request: Request) => requireBearerAuth({
+  verifier: { verifyAccessToken },
+  resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(new URL("/mcp", publicOrigin(request.headers))),
+})(request);
 
 // Stateless: every request builds a server for the user behind its token. This also answers older
 // MCP clients that still open with "initialize".
