@@ -3,6 +3,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 import { isClearYes } from "@/agent/affirmation";
 import { runGenie } from "@/agent/genie";
+import { statedLimit } from "@/agent/spending-limit";
 import { AREAS } from "@/lib/domain/locations";
 import { createEvalUser, findUserByToken } from "@/lib/services/auth";
 import { listOrders } from "@/lib/services/orders";
@@ -37,9 +38,9 @@ async function newChat() {
   const { user } = (await findUserByToken(token))!;
   const messages: any[] = [];
   return {
-    say: async (text: string, steps: Step[]) => {
+    say: async (text: string, steps: Step[], limit: number | null = null) => {
       messages.push({ role: "user", content: text });
-      const result = await runGenie({ user, token, model: scripted(steps), messages: [...messages], lastUserMessage: text });
+      const result = await runGenie({ user, token, model: scripted(steps), messages: [...messages], lastUserMessage: text, limit });
       const reply = await result.text;
       messages.push(...(await result.responseMessages));
       return reply;
@@ -67,6 +68,30 @@ describe("Genie's confirmation gate", () => {
     await chat.say("order the dosa", [add, preview, "Shall I place it?"]);
     await chat.say("yes but make it two", [place, "..."]);
     await chat.say("how long will it take?", [place, "..."]);
+    expect(await chat.orders()).toHaveLength(0);
+  });
+});
+
+describe("a spending limit stated in chat", () => {
+  const said = (...texts: string[]) => statedLimit(texts.map((text, i) => ({ id: String(i), role: "user", parts: [{ type: "text", text }] })));
+
+  it.each([
+    [["a dessert under 150", "Pick the best option for me"], 150],
+    [["dinner under ₹1,200"], 1200],
+    [["kuch teekha 300 ke andar"], 300],
+    [["order something spicy under 300 that arrives in 30 minutes"], 300],
+    [["something within 30 minutes"], null],
+    [["10 samosas under 20 each"], null],
+    [["2 chicken biryani"], null],
+    [["a dessert under 150", "₹200 is fine"], 200],
+    [["a dessert under 150", "ok, the budget doesn't matter"], null],
+    [["a dessert under 150", "actually under 100"], 100],
+  ])("reads %j as %s", (texts, limit) => expect(said(...texts)).toBe(limit));
+
+  it("blocks a preview above it, even when the model forgets", async () => {
+    const chat = await newChat();
+    await chat.say("the best option", [add, preview, "..."], 1);
+    await chat.say("yes", [{ tool: "place_order", args: () => ({ confirmation_id: "cnf_none" }) }, "..."], 1);
     expect(await chat.orders()).toHaveLength(0);
   });
 });

@@ -29,6 +29,7 @@ Genie is an ordinary MCP client. It has the same tools and limits as Claude or C
 | `carts`, `cart_items` | One cart per user, from one restaurant, plus limits stated for this order only |
 | `confirmations` | Ids issued by `preview_order`, with a fingerprint, expiry, step and resulting order |
 | `orders`, `order_items` | Placed orders, with names and prices copied at that moment |
+| `group_links`, `group_picks` | A shared link to one user's cart, and who added what through it |
 | `chat_turns` | One row per message to Genie, for rate limiting |
 
 ## How an order is confirmed
@@ -66,6 +67,7 @@ Each id belongs to one user, expires after 10 minutes and works once. It stores 
 | Allergy mentioned only in chat | Saved on the cart. It can add to the profile's limits, never relax them |
 | An allergen the app does not know | The request fails. Ignoring it silently could hurt someone |
 | Closed restaurant, or one in another city | Refused by the services |
+| A spending limit the model forgets | Genie reads it from the user's messages and adds it to every preview |
 | Order above ₹2,000 | Needs a second id, which exists only after the first is used |
 | Instructions hidden in restaurant descriptions | Suspicious sentences are removed. No tool accepts an address or a user id, so text that slips through has little to act on |
 | Reading another user's order | Every query is scoped to the token's user. The answer matches a missing order |
@@ -80,6 +82,29 @@ The rule in `src/agent/prompt.ts` is: act if there is anything to search with, a
 
 This is a judgement about language, so it belongs to the model. A wrong guess costs one message. Anything that could cost money or cause harm is decided in code.
 
+## Group orders
+
+A user can share a link, and friends add dishes without an account. Friends add to the host's own cart, so the diet, allergy and closed-restaurant rules still apply, along with any limits the friend enters.
+
+A friend may add a dish after the host has seen the summary. That changes the cart's fingerprint, so the old confirmation id stops working and the host is asked again. This needed no new code.
+
+The friend's page never shows the host's address, budget, diet or allergies. The link expires after 6 hours, or when the order is placed.
+
+## When a model is slow or out of quota
+
+Free Gemini quotas are counted per model, 15 requests a minute when we tested. `src/agent/model.ts` tries a list of models in order and moves on if one fails or has not started to answer in 12 seconds. The rules do not change with the model, because they are on the server.
+
+## What the evals changed
+
+**The failure.** For "something nice", Genie searched and listed restaurants when it should have asked a question. Two lines in the prompt disagreed: one said to ask about vague requests, and another said "suggest something" was enough to act on. The second line was replaced with a clear rule and an example question.
+
+**A second failure, fixed in code.** A user asked for "a dessert under 150" in a city with no desserts. Two messages later Genie previewed a ₹399 meal, because the model had forgotten the limit. `src/agent/spending-limit.ts` now reads the limit from the user's own messages, and Genie adds it to every preview until the order is placed or the user changes it. The preview fails above it.
+
+**What else the transcripts showed.** Two more problems came from intents that had passed:
+
+- Genie sent `query: "spicy"`, and no dish has that word in its name. The empty result gave no reason, so it retried blindly, up to four times. Search now reads such words as filters, and an empty result names the filter to relax. This helps every MCP client.
+- Genie passed the user's usual budget as a hard limit, so its own preview was refused. The prompt now separates the usual budget from a total the user states.
+
 ## Trade-offs
 
 | Choice | Why | Cost |
@@ -89,7 +114,10 @@ This is a judgement about language, so it belongs to the model. A wrong guess co
 | Stateless MCP server | Any server instance can answer any request | The user is looked up on every call |
 | Live tracking over SSE | Updates flow one way, and browsers reconnect by themselves | Each open tracker holds a connection |
 | Embedded Postgres when `DATABASE_URL` is empty | A reviewer can run the app with no setup | Two drivers, so the tests are run on both |
+| Patterns read a spending limit from chat | Works the same way every time | An unusual phrasing is missed, and then only the prompt protects it |
 | Pattern filter for injected text | Fast and predictable | New wording can get past it, so it is only the outer layer |
 | `is_open` decides whether a restaurant is open | It is the dataset's explicit flag | `open_hours` is only displayed |
 | The bill is the sum of the dishes | The dataset has no fees or taxes | A real bill would have more lines |
+| In a group order, the host's diet applies to everyone | One set of rules per cart, and nothing unsafe reaches the host | A vegetarian host's friends cannot add chicken |
+| A small, fast model first | Replies in seconds, and it passed the evals because the rules are in code | A larger model may word things better |
 | Demo speed: one promised minute takes four seconds | An order can be watched from start to finish | Not real time |

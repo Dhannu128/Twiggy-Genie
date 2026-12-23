@@ -2,6 +2,7 @@ import { convertToModelMessages, createUIMessageStreamResponse, toUIMessageStrea
 import { z } from "zod";
 import { runGenie } from "@/agent/genie";
 import { getModel } from "@/agent/model";
+import { statedLimit } from "@/agent/spending-limit";
 import { CommerceError } from "@/lib/errors";
 import { readBody, readSessionToken, requireUser, route } from "@/lib/http";
 import { claimChatTurn } from "@/lib/services/chat-limit";
@@ -20,7 +21,8 @@ const body = z.object({
 export const POST = route(async (request) => {
   const user = await requireUser(request);
   const token = (await readSessionToken()) ?? request.headers.get("authorization")!.slice(7);
-  const history = (await readBody(request, body)).messages.slice(-MAX_HISTORY) as unknown as UIMessage[];
+  const everything = (await readBody(request, body)).messages as unknown as UIMessage[];
+  const history = everything.slice(-MAX_HISTORY);
 
   const last = history.at(-1)!;
   const lastUserMessage = last.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ").trim();
@@ -30,25 +32,21 @@ export const POST = route(async (request) => {
   // A cut can leave the history starting with a reply. Models expect the user first.
   while (history[0]!.role !== "user") history.shift();
 
-  const model = getModel();
+  // Read by the eval script. A backup model may answer any step.
+  const answeredBy = new Set<string>();
+  const model = getModel((modelId) => answeredBy.add(modelId));
   if (!model) throw new CommerceError("MODEL_UNAVAILABLE", "Genie has no AI model configured. Set GEMINI_API_KEY and restart.");
   await claimChatTurn(user.id);
 
   const result = await runGenie({
-    user, token, model, lastUserMessage, abortSignal: request.signal,
+    user, token, model, lastUserMessage, limit: statedLimit(everything), abortSignal: request.signal,
     messages: await convertToModelMessages(history, { ignoreIncompleteToolCalls: true }),
   });
-  const answeredBy = new Set<string>();
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({
       stream: result.stream,
-      // Read by the eval script to report models, tokens and cost.
-      messageMetadata: ({ part }) => {
-        // A backup model may answer any step, so the names come from the answers themselves.
-        if (part.type === "finish-step") answeredBy.add(part.response.modelId);
-        return part.type === "finish"
-          ? { models: [...answeredBy], inputTokens: part.totalUsage.inputTokens, outputTokens: part.totalUsage.outputTokens } : undefined;
-      },
+      messageMetadata: ({ part }) => part.type === "finish"
+        ? { models: [...answeredBy], inputTokens: part.totalUsage.inputTokens, outputTokens: part.totalUsage.outputTokens } : undefined,
       onError: () => "Genie could not answer just now. Your cart is safe. Try again in a moment.",
     }),
   });

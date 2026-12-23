@@ -55,9 +55,24 @@ function withFallback(model: Model, next: Model): Model {
 const warn = (model: Model, error: unknown) =>
   console.warn(`${model.modelId} failed, trying the next model:`, error instanceof Error ? error.message : error);
 
+/** Reports which model answered, because the caller sees only the chain. */
+function reporting(model: Model, onAnswer: (modelId: string) => void): Model {
+  return wrapLanguageModel({
+    model,
+    middleware: {
+      specificationVersion: "v4",
+      wrapStream: async ({ doStream }) => {
+        const answer = await doStream();
+        onAnswer(model.modelId);
+        return answer;
+      },
+    },
+  });
+}
+
 /** The first configured model, backed by the others. Null when no key is set. */
-export function getModel(): Model | null {
-  const models = configuredModels();
+export function getModel(onAnswer: (modelId: string) => void = () => {}): Model | null {
+  const models = configuredModels().map((model) => reporting(model, onAnswer));
   return models.length === 0 ? null : models.reduceRight((next, model) => withFallback(model, next));
 }
 export type { Model };

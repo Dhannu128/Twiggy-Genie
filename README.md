@@ -57,16 +57,16 @@ The eval script plays the user over HTTP and reports task success, constraint vi
 | M1 Auth and profile | Done |
 | M2 Commerce API and order simulator | Done |
 | M3 MCP server | Done, checked with MCP Inspector |
-| M4 Genie agent | Built and tested with a scripted model. Real-model test pending |
+| M4 Genie agent | Done, tested with Gemini, including "make it two" and swapping a dish |
 | M5 Guardrails in code | Done |
 | M6 Evals | Script done. Real-model results pending |
 | G1 Streaming and tool trace | Done |
 | G2 Preference memory | Done: the profile and most-ordered dishes reach Genie |
 | G3 Live tracking in the chat | Done, over server-sent events |
 | Bonus: voice | Built, not yet tested with a microphone |
-| Bonus: Hinglish | Built into the prompt and the yes check. Real-model test pending |
-| Bonus: time-of-day suggestions | Built into the prompt. Real-model test pending |
-| Bonus: group orders | Not started |
+| Bonus: Hinglish | Done, tested with Gemini from search to tracking |
+| Bonus: time-of-day suggestions | Done: a vague request gets a question suited to the local time |
+| Bonus: group orders | Done: share a link from the cart and friends add dishes |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the data model and the trade-offs.
 
@@ -77,5 +77,5 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the data model and the tr
 | Research | Claude read the brief and proposed the plan and stack, which I approved |
 | 1 to 3: database, API, MCP server | Claude Code wrote the code and tests |
 | 4: Genie and the screens | Claude Code wrote the code and checked it in a browser with a scripted model |
-| 5: evals | Claude Code wrote the eval script |
+| 5: evals and group orders | Claude Code wrote the eval script, ran it, fixed what it showed, and built group orders |
 | Documents | Claude Code drafted this file and ARCHITECTURE.md |

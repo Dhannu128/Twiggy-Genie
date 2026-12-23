@@ -33,17 +33,19 @@ const refuse = (message: string) => ({
  * The server proves that a preview happened. Only the chat knows whether the user answered it,
  * so Genie adds that check in code: the id must come from an earlier turn, and the latest message
  * must be a clear yes. A model that rushes ahead gets a refusal, not an order.
+ *
+ * A spending limit the user stated is also added to every preview, even if the model forgot it.
  */
-export function requireUserYes(tools: ToolSet, lastUserMessage: string): ToolSet {
+export function guardTools(tools: ToolSet, lastUserMessage: string, limit: number | null): ToolSet {
   const issuedThisTurn = new Set<string>();
-  const wrap = (name: string, check?: (input: any) => string | null) => {
+  const wrap = (name: string, check?: (input: any) => string | null, adjust = (input: any) => input) => {
     const original = tools[name]!;
     return {
       ...original,
       execute: async (input: any, options: any) => {
         const problem = check?.(input);
         if (problem) return refuse(problem);
-        const output: any = await original.execute!(input, options);
+        const output: any = await original.execute!(adjust(input), options);
         const id = output?.structuredContent?.confirmation_id;
         if (id) issuedThisTurn.add(id);
         return output;
@@ -52,7 +54,8 @@ export function requireUserYes(tools: ToolSet, lastUserMessage: string): ToolSet
   };
   return {
     ...tools,
-    preview_order: wrap("preview_order"),
+    preview_order: wrap("preview_order", undefined, (input) =>
+      limit === null ? input : { ...input, max_total: Math.min(limit, input.max_total ?? limit) }),
     place_order: wrap("place_order", ({ confirmation_id }) => {
       if (issuedThisTurn.has(confirmation_id)) return "The user has not seen this summary yet. Show it, ask for a yes and stop.";
       if (!isClearYes(lastUserMessage)) return "The latest message is not a clear yes. Show the summary again and ask for one.";
@@ -62,11 +65,11 @@ export function requireUserYes(tools: ToolSet, lastUserMessage: string): ToolSet
 }
 
 export async function runGenie(input: {
-  user: CurrentUser; token: string; model: Model; messages: ModelMessage[]; lastUserMessage: string; abortSignal?: AbortSignal;
+  user: CurrentUser; token: string; model: Model; messages: ModelMessage[]; lastUserMessage: string; limit: number | null; abortSignal?: AbortSignal;
 }) {
   const [client, favourites] = await Promise.all([connect(input.token), getFavourites(input.user.id)]);
   try {
-    const tools = requireUserYes(await client.tools() as ToolSet, input.lastUserMessage);
+    const tools = guardTools(await client.tools() as ToolSet, input.lastUserMessage, input.limit);
     return streamText({
       model: input.model,
       instructions: buildPrompt(input.user, favourites),
