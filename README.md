@@ -82,6 +82,8 @@ The last four take `--url` to test a live site. The evals play the user over HTT
 
 **Plain model with only the tools, 23 December 2026:** 12 of 14. It ordered at once for "something nice" and previewed a meal above a stated price. The server's instructions now cover both. Repeating those two requests twice gave 3 of 4: a plain model can still go above a price the user stated, which Genie prevents in code. Transcripts of the first run are in `evals/samples-stranger.json`.
 
+**Not yet repeated:** the change to spending limits described in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed) came after all the chat runs on this page. So far it is covered by the unit tests, the trap tasks and one full chat with Gemini.
+
 **Sample intents, 23 December 2026,** all 40, run before the changes above. Transcripts are in `evals/samples-genie.json`.
 
 | Measure | Result |
