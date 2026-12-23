@@ -54,13 +54,13 @@ The eval script plays the user over HTTP and reports task success, constraint vi
 | --- | --- |
 | Task success | 40 of 40 |
 | Constraint violations | 0 |
-| Average tool calls per intent | 3.3 |
-| Reply time | Median 2.3 s, 95th percentile 15.4 s |
-| Cost at paid prices | $0.008 per intent, $0.33 for the run |
+| Average tool calls per intent | 4.0 |
+| Reply time | Median 4.6 s, 95th percentile 18.7 s |
+| Cost at paid prices | $0.009 per intent, $0.37 for the run |
 
-- Two earlier full runs each scored 39 of 40, on different intents. Both failures and their fixes are in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed). A model can vary, so another run may differ slightly.
-- The key was on Gemini's free tier, which ran out of requests during the run. The script waited and asked again 21 times after a reply failed for that reason. Those waits are not in the reply times.
-- Replies came from `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite` and `gemini-3.8-flash`, as each ran out. The cost uses the `gemini-3.5-flash-lite` price for all of them: $0.30 per million input tokens and $2.50 per million output tokens.
+- This run is after the redesign, which shortened Genie's replies. The full run before it also scored 40 of 40, with a median reply time of 2.3 s. The two runs before that each scored 39 of 40, on different intents. Both failures and their fixes are in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed). A model can vary, so another run may differ slightly.
+- The key was on Gemini's free tier, which allows 15 requests a minute. When a model reached its limit, the app moved to the next one, and that time is part of the reply times. The script also waited and asked again twice after a reply failed. Those two waits are not in the reply times.
+- Replies came from `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`. The cost uses the `gemini-3.5-flash-lite` price for both: $0.30 per million input tokens and $2.50 per million output tokens.
 
 ## Feature status
 
