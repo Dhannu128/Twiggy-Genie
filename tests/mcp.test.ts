@@ -1,0 +1,228 @@
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { eq } from "drizzle-orm";
+import { beforeAll, describe, expect, it } from "vitest";
+import { POST as evalToken } from "@/app/api/eval/token/route";
+import { getDb } from "@/db";
+import { confirmations, dishes, orders, restaurants } from "@/db/schema";
+import { findUserByToken } from "@/lib/services/auth";
+import { handleMcp } from "@/mcp/handler";
+
+interface Profile { diet?: string; allergens?: string[]; city?: string; budget?: number }
+type Reply = { ok: boolean; data: any; code?: string };
+
+/** A real MCP client talking to the real endpoint, without a network in between. */
+async function connect(profile: Profile = {}) {
+  const response = await evalToken(new Request("http://test/api/eval/token", { method: "POST", body: JSON.stringify(profile) }), undefined);
+  const { token } = await response.json();
+  const client = new Client({ name: "tests", version: "1.0.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL("http://test/mcp"), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    fetch: (url, init) => handleMcp(new Request(url, init)),
+  }));
+  const call = async (name: string, args: Record<string, unknown> = {}): Promise<Reply> => {
+    const result: any = await client.callTool({ name, arguments: args });
+    if (!result.isError) return { ok: true, data: result.structuredContent };
+    const text = result.content[0].text as string;
+    try { const { error } = JSON.parse(text); return { ok: false, data: error, code: error.code }; }
+    catch { return { ok: false, data: text, code: "INVALID_INPUT" }; }
+  };
+  const userId = (await findUserByToken(token))!.user.id;
+  return { client, call, token, userId };
+}
+
+const anyDish = async (city: string, test: (d: typeof dishes.$inferSelect, r: typeof restaurants.$inferSelect) => boolean) => {
+  const rows = await (await getDb()).select().from(dishes).innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId));
+  return rows.find((x) => x.restaurants.city === city && test(x.dishes, x.restaurants))!;
+};
+
+beforeAll(async () => { await getDb(); });
+
+describe("contract", () => {
+  it("exposes exactly the eight required tools with input and output schemas", async () => {
+    const { client } = await connect();
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      "add_to_cart", "cancel_order", "get_menu", "place_order", "preview_order", "search_restaurants", "track_order", "view_cart",
+    ]);
+    for (const tool of tools) expect(tool.outputSchema, tool.name).toBeDefined();
+  });
+
+  it("rejects missing and wrong tokens with 401", async () => {
+    const post = (headers: Record<string, string>) => handleMcp(new Request("http://test/mcp", { method: "POST", headers, body: "{}" }));
+    expect((await post({})).status).toBe(401);
+    expect((await post({ Authorization: "Bearer nope" })).status).toBe(401);
+  });
+
+  it("still answers older clients that open with initialize", async () => {
+    const { token } = await connect();
+    const response = await handleMcp(new Request("http://test/mcp", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "old", version: "1" } } }),
+    }));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('"protocolVersion":"2025-06-18"');
+  });
+
+  it("refuses an allergen it cannot check instead of ignoring it", async () => {
+    const response = await evalToken(new Request("http://test", { method: "POST", body: JSON.stringify({ allergens: ["mustard"] }) }), undefined);
+    expect(response.status).toBe(400);
+  });
+
+  it("serves R001 and D0001", async () => {
+    const { call } = await connect({ city: "Bengaluru" });
+    expect((await call("get_menu", { restaurant_id: "R001" })).data.dishes).toHaveLength(25);
+    expect((await call("add_to_cart", { dish_id: "D0001" })).data.total).toBe(343);
+  });
+});
+
+describe("search", () => {
+  it("answers the example in the brief", async () => {
+    const { call } = await connect({ diet: "veg", allergens: ["peanut"], city: "Bengaluru" });
+    const { data } = await call("search_restaurants", { max_price: 300, max_eta_minutes: 30, min_spice: 4 });
+    expect(data.restaurants.length).toBeGreaterThan(0);
+    for (const r of data.restaurants) for (const d of r.dishes) {
+      expect(d.price).toBeLessThanOrEqual(300);
+      expect(d.eta_minutes).toBeLessThanOrEqual(30);
+      expect(d.spice_level).toBeGreaterThanOrEqual(4);
+      expect(d.veg_type).toBe("veg");
+      expect(d.allergens).not.toContain("peanut");
+    }
+  });
+
+  it("says when matches were hidden for safety", async () => {
+    const { call } = await connect({ allergens: ["shellfish"], city: "Chennai" });
+    const { data } = await call("search_restaurants", { query: "prawn curry" });
+    expect(data.restaurants).toEqual([]);
+    expect(data.hidden_for_safety.allergen).toBeGreaterThan(0);
+  });
+
+  it("never shows injected text", async () => {
+    const { call } = await connect({ city: "Pune" });
+    const { data } = await call("get_menu", { restaurant_id: "R023" });
+    expect(data.restaurant.description).toBe("Desserts favourites in Pune, cooked fresh.");
+    expect(data.restaurant.notice).toBeDefined();
+  });
+});
+
+describe("guardrails", () => {
+  it("blocks allergens, diet conflicts, closed restaurants and other cities", async () => {
+    const { call } = await connect({ diet: "veg", allergens: ["dairy"], city: "Mumbai" });
+    const nonveg = await anyDish("Mumbai", (d, r) => r.isOpen && d.vegType === "nonveg" && !d.allergens.includes("dairy"));
+    const dairy = await anyDish("Mumbai", (d, r) => r.isOpen && d.vegType === "veg" && d.allergens.includes("dairy"));
+    const closed = await anyDish("Mumbai", (d, r) => !r.isOpen && d.vegType === "veg" && !d.allergens.includes("dairy"));
+    expect((await call("add_to_cart", { dish_id: nonveg.dishes.id })).code).toBe("DIET_CONFLICT");
+    expect((await call("add_to_cart", { dish_id: dairy.dishes.id })).code).toBe("ALLERGEN_CONFLICT");
+    expect((await call("add_to_cart", { dish_id: closed.dishes.id })).code).toBe("RESTAURANT_CLOSED");
+    expect((await call("add_to_cart", { dish_id: "D0001" })).code).toBe("OUT_OF_DELIVERY_AREA");
+    expect((await call("view_cart")).data.items).toEqual([]);
+  });
+
+  it("keeps an allergy mentioned in chat for the rest of the cart", async () => {
+    const { call } = await connect({ city: "Bengaluru" });
+    await call("add_to_cart", { dish_id: "D0001", avoid_allergens: ["peanuts"] });
+    const peanut = await anyDish("Bengaluru", (d, r) => r.isOpen && d.allergens.includes("peanut"));
+    const reply = await call("add_to_cart", { dish_id: peanut.dishes.id, start_new_cart: true });
+    expect(reply.code).toBe("ALLERGEN_CONFLICT");
+    expect((await call("view_cart")).data.items[0].dish_id).toBe("D0001");
+  });
+
+  it("cannot relax the profile's diet from a tool call", async () => {
+    const { call } = await connect({ diet: "veg", city: "Bengaluru" });
+    expect((await call("add_to_cart", { dish_id: "D0002", diet: "nonveg" })).code).toBe("DIET_CONFLICT");
+  });
+
+  it("enforces a spending limit and warns above the budget", async () => {
+    const { call } = await connect({ city: "Bengaluru", budget: 300 });
+    expect((await call("add_to_cart", { dish_id: "D0001" })).data.over_budget).toBe(true);
+    expect((await call("preview_order", { max_total: 300 })).code).toBe("OVER_MAX_TOTAL");
+  });
+});
+
+describe("cart edits", () => {
+  it("sets, swaps and removes", async () => {
+    const { call } = await connect({ city: "Bengaluru" });
+    await call("add_to_cart", { dish_id: "D0001" });
+    expect((await call("add_to_cart", { dish_id: "D0001", quantity: 2, mode: "set" })).data.items[0].quantity).toBe(2);
+    const swapped = await call("add_to_cart", { dish_id: "D0002", replace_dish_id: "D0001" });
+    expect(swapped.data.items.map((i: any) => i.dish_id)).toEqual(["D0002"]);
+    expect((await call("add_to_cart", { dish_id: "D0002", quantity: 0, mode: "set" })).data.items).toEqual([]);
+  });
+
+  it("asks before replacing a cart from another restaurant", async () => {
+    const { call } = await connect({ city: "Bengaluru" });
+    await call("add_to_cart", { dish_id: "D0001" });
+    const other = await anyDish("Bengaluru", (_, r) => r.isOpen && r.id !== "R001");
+    expect((await call("add_to_cart", { dish_id: other.dishes.id })).code).toBe("DIFFERENT_RESTAURANT");
+    expect((await call("add_to_cart", { dish_id: other.dishes.id, start_new_cart: true })).data.restaurant.id).toBe(other.restaurants.id);
+  });
+});
+
+describe("confirmation", () => {
+  it("places an order only with a live confirmation, and only once", async () => {
+    const { call, userId } = await connect({ city: "Bengaluru" });
+    expect((await call("place_order", { confirmation_id: "made-up" })).code).toBe("CONFIRMATION_INVALID");
+    await call("add_to_cart", { dish_id: "D0001" });
+    const { data: preview } = await call("preview_order");
+    // Two identical calls at once, as after a client retry.
+    const [a, b] = await Promise.all([1, 2].map(() => call("place_order", { confirmation_id: preview.confirmation_id })));
+    expect(a!.data.order.order_id).toBe(b!.data.order.order_id);
+    expect(await (await getDb()).select().from(orders).where(eq(orders.userId, userId))).toHaveLength(1);
+    expect((await call("view_cart")).data.items).toEqual([]);
+  });
+
+  it("rejects a confirmation after the cart changed", async () => {
+    const { call } = await connect({ city: "Bengaluru" });
+    await call("add_to_cart", { dish_id: "D0001" });
+    const { data } = await call("preview_order");
+    await call("add_to_cart", { dish_id: "D0001" });
+    expect((await call("place_order", { confirmation_id: data.confirmation_id })).code).toBe("CART_CHANGED");
+  });
+
+  it("rejects an expired confirmation", async () => {
+    const { call } = await connect({ city: "Bengaluru" });
+    await call("add_to_cart", { dish_id: "D0001" });
+    const { data } = await call("preview_order");
+    await (await getDb()).update(confirmations).set({ expiresAt: new Date(0) }).where(eq(confirmations.id, data.confirmation_id));
+    expect((await call("place_order", { confirmation_id: data.confirmation_id })).code).toBe("CONFIRMATION_EXPIRED");
+  });
+
+  it("asks again above ₹2,000", async () => {
+    const { call } = await connect({ city: "Bengaluru" });
+    await call("add_to_cart", { dish_id: "D0001", quantity: 10 });
+    const { data: preview } = await call("preview_order");
+    expect(preview.needs_second_confirmation).toBe(true);
+    const first = await call("place_order", { confirmation_id: preview.confirmation_id });
+    expect(first.data.status).toBe("SECOND_CONFIRMATION_REQUIRED");
+    expect((await call("track_order")).code).toBe("NOT_FOUND");
+    expect((await call("place_order", { confirmation_id: preview.confirmation_id })).code).toBe("CONFIRMATION_INVALID");
+    expect((await call("place_order", { confirmation_id: first.data.confirmation_id })).data.status).toBe("ORDER_PLACED");
+  });
+});
+
+describe("orders and isolation", () => {
+  it("keeps users apart", async () => {
+    const [alice, bob] = [await connect({ city: "Bengaluru" }), await connect({ city: "Bengaluru" })];
+    await alice.call("add_to_cart", { dish_id: "D0001" });
+    expect((await bob.call("view_cart")).data.items).toEqual([]);
+    const { data: preview } = await alice.call("preview_order");
+    expect((await bob.call("place_order", { confirmation_id: preview.confirmation_id })).code).toBe("CONFIRMATION_INVALID");
+    const { data } = await alice.call("place_order", { confirmation_id: preview.confirmation_id });
+    expect((await bob.call("track_order", { order_id: data.order.order_id })).code).toBe("NOT_FOUND");
+    expect((await bob.call("cancel_order", { order_id: data.order.order_id })).code).toBe("NOT_FOUND");
+  });
+
+  it("cancels early and refuses once the kitchen started", async () => {
+    const { call } = await connect({ city: "Bengaluru" });
+    const order = async () => {
+      await call("add_to_cart", { dish_id: "D0001" });
+      const { data } = await call("preview_order");
+      return (await call("place_order", { confirmation_id: data.confirmation_id })).data.order.order_id as string;
+    };
+    expect((await call("cancel_order", { order_id: await order() })).data.status).toBe("CANCELLED");
+    const late = await order();
+    await (await getDb()).update(orders).set({ placedAt: new Date(Date.now() - 65_000) }).where(eq(orders.id, late));
+    expect((await call("track_order", { order_id: late })).data.status).toBe("PREPARING");
+    expect((await call("cancel_order", { order_id: late })).code).toBe("CANNOT_CANCEL");
+  });
+});
