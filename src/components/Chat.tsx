@@ -1,35 +1,51 @@
 "use client";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isToolUIPart, type UIMessage } from "ai";
+import { ArrowUp, MapPin, Mic, ShieldCheck, Square } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Drawer } from "vaul";
+import type { Diet } from "@/lib/domain/types";
 import type { Favourite } from "@/lib/services/favourites";
 import { api, rupees, type Cart } from "./api";
-import { CartTicket } from "./CartTicket";
+import { Brand } from "./Brand";
+import { DishArt } from "./DishArt";
 import { Message } from "./Message";
+import { OrderPanel } from "./OrderPanel";
+import { STAGES, stageOf } from "./OrderTracker";
+import { DIET_LABEL } from "./ProfileFields";
+import { useOrders } from "./useOrders";
 import { useVoice, type VoiceLanguage } from "./useVoice";
+import { VegMark } from "./VegMark";
 
-interface Props { userId: string; name: string; address: string; usual: Favourite | null }
+interface Props { userId: string; name: string; address: string; diet: Diet; allergens: string[]; usual: Favourite | null }
 
 const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
 const readable = (error: Error) => { try { return JSON.parse(error.message).error.message as string; } catch { return error.message; } };
 
-export function Chat({ userId, name, address, usual }: Props) {
+/** One tap for each cuisine in the catalogue, with a dish everybody can eat as its picture. */
+const CRAVINGS = [
+  ["South Indian", "Masala Dosa"], ["Biryani", "Veg Dum Biryani"], ["Street Food", "Pani Puri"], ["Chinese", "Veg Hakka Noodles"],
+  ["North Indian", "Paneer Butter Masala"], ["Healthy", "Quinoa Salad"], ["Desserts", "Gulab Jamun"],
+] as const;
+
+export function Chat({ userId, name, address, diet, allergens, usual }: Props) {
   const storageKey = `twiggy-chat-${userId}`;
   const { messages, setMessages, sendMessage, status, error, stop, regenerate } = useChat({ transport: new DefaultChatTransport({ api: "/api/chat" }) });
+  const { orders, refresh: refreshOrders, cancel } = useOrders();
   const [draft, setDraft] = useState("");
   const [cart, setCart] = useState<Cart | null>(null);
   const [cartError, setCartError] = useState("");
   const [cartBusy, setCartBusy] = useState(false);
-  const [ticketOpen, setTicketOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [language, setLanguage] = useState<VoiceLanguage>("en-IN");
-  const end = useRef<HTMLDivElement>(null);
+  const turn = useRef<HTMLDivElement>(null);
   const spokenAloud = useRef(false);
   const busy = status === "submitted" || status === "streaming";
 
   const say = useCallback((text: string) => {
     if (!text.trim() || busy) return;
-    setTicketOpen(false);
+    setSheetOpen(false);
     setDraft("");
     void sendMessage({ text: text.trim() });
   }, [busy, sendMessage]);
@@ -45,12 +61,14 @@ export function Chat({ userId, name, address, usual }: Props) {
     if (status === "ready" && messages.length > 0) sessionStorage.setItem(storageKey, JSON.stringify(messages));
   }, [messages, status, storageKey]);
 
-  // Refresh the ticket whenever a tool finishes, while the reply is still streaming.
+  // Refresh the thali and the orders whenever a tool finishes, while the reply is still streaming.
   const finishedTools = messages.reduce((n, m) => n + m.parts.filter((p) => isToolUIPart(p) && p.state === "output-available").length, 0);
   const refreshCart = useCallback(() => { api<Cart>("/api/cart").then(setCart).catch((e: Error) => setCartError(e.message)); }, []);
-  useEffect(refreshCart, [finishedTools, refreshCart]);
+  useEffect(() => { refreshCart(); refreshOrders(); }, [finishedTools, refreshCart, refreshOrders]);
 
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [messages, status]);
+  // Each question moves to the top once and stays there, so the reply can be read from its start while it streams.
+  const lastAsk = messages.findLastIndex((m) => m.role === "user");
+  useEffect(() => { turn.current?.scrollIntoView({ block: "start" }); }, [lastAsk]);
 
   // A spoken question gets a spoken answer.
   useEffect(() => {
@@ -75,47 +93,77 @@ export function Chat({ userId, name, address, usual }: Props) {
     "Something spicy under ₹300 in 30 minutes", "Kuch halka sa khana hai", "Dinner for two under ₹600",
   ].slice(0, 3);
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
+  const newest = orders[0] ?? null;
+  const show = (m: UIMessage, i: number) => <Message key={m.id} message={m} active={!busy && i === messages.length - 1} cart={cart} orders={orders} onSay={say} onCancel={cancel} />;
+
+  const panel = (
+    <OrderPanel cart={cart} order={newest} address={address} busy={cartBusy || busy} error={cartError} onQuantity={setQuantity} onFriendPick={refreshCart}
+      onCheckout={() => say("Show me the order summary")}
+      onOrderAgain={(o) => say(`Order the same again: ${o.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")} from ${o.restaurant.name}`)} />
+  );
 
   return (
     <div className="shell">
       <header className="bar">
-        <span className="brand">Twiggy Genie</span>
-        {messages.length > 0 && <button className="link" disabled={busy} onClick={() => { sessionStorage.removeItem(storageKey); setMessages([]); }}>New chat</button>}
-        <Link href="/account">Account</Link>
+        <Brand />
+        <Link className="knows" href="/account" aria-label={`Genie orders for: ${DIET_LABEL[diet]}, ${allergens.length ? `no ${allergens.join(", ")}` : "no allergies"}, ${address}. Change this in your profile.`}>
+          <span><VegMark type={diet === "nonveg" ? "nonveg" : diet === "eggetarian" ? "egg" : "veg"} />{DIET_LABEL[diet]}</span>
+          {allergens.length > 0 && <span><ShieldCheck />No {allergens.join(", ")}</span>}
+          <span className="place"><MapPin />{address}</span>
+        </Link>
+        <nav>
+          {messages.length > 0 && <button className="link" disabled={busy} onClick={() => { sessionStorage.removeItem(storageKey); setMessages([]); }}>New chat</button>}
+          <Link className="link" href="/account">Profile</Link>
+        </nav>
       </header>
       <main className="talk">
         <div className="feed">
           {messages.length === 0 && (
             <section className="opening">
               <h1>What are you hungry for{name === "Guest" ? "" : `, ${name.split(" ")[0]}`}?</h1>
-              <ul>{starters.map((s) => <li key={s}><button onClick={() => say(s)}>{s}</button></li>)}</ul>
+              <ul className="cravings">
+                {CRAVINGS.map(([cuisine, dish]) => <li key={cuisine}><button onClick={() => say(`Show me ${cuisine} dishes`)}><DishArt name={dish} />{cuisine}</button></li>)}
+              </ul>
+              <h2>Or say it your way</h2>
+              <ul className="starters">{starters.map((s) => <li key={s}><button onClick={() => say(s)}>{s}</button></li>)}</ul>
             </section>
           )}
-          {messages.map((m, i) => <Message key={m.id} message={m} active={!busy && i === messages.length - 1} onSay={say} />)}
-          {status === "submitted" && <p className="thinking" role="status">Genie is thinking…</p>}
-          {error && <p className="error" role="alert">{readable(error)} <button className="link" onClick={() => regenerate()}>Try again</button></p>}
-          <div ref={end} />
+          {messages.slice(0, Math.max(0, lastAsk)).map(show)}
+          {messages.length > 0 && (
+            <div className="turn" ref={turn}>
+              {messages.slice(Math.max(0, lastAsk)).map((m, i) => show(m, i + Math.max(0, lastAsk)))}
+              {status === "submitted" && <p className="working" role="status">Genie is thinking</p>}
+              {error && <p className="error" role="alert">{readable(error)} <button className="link" onClick={() => regenerate()}>Try again</button></p>}
+            </div>
+          )}
         </div>
         <form className="composer" onSubmit={submit}>
           {voice.error && <p className="error" role="alert">{voice.error}</p>}
-          <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} aria-label="Message to Genie" placeholder={voice.listening ? "Listening…" : "Type what you feel like eating"} autoFocus />
-          {voice.supported && (
-            <>
-              <button type="button" className="round" disabled={busy} aria-pressed={voice.listening} aria-label={voice.listening ? "Stop listening" : "Speak your order"} onClick={voice.toggle}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
-              </button>
-              <select aria-label="Voice language" value={language} onChange={(e) => setLanguage(e.target.value as VoiceLanguage)}><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option></select>
-            </>
-          )}
-          {busy ? <button type="button" className="secondary" onClick={stop}>Stop</button> : <button className="primary" disabled={!draft.trim()}>Send</button>}
+          <div className="box">
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} aria-label="Message to Genie" placeholder={voice.listening ? "Listening" : "What would you like to eat?"} autoFocus />
+            {voice.supported && (
+              <>
+                <select aria-label="Voice language" value={language} onChange={(e) => setLanguage(e.target.value as VoiceLanguage)}><option value="en-IN">EN</option><option value="hi-IN">हिं</option></select>
+                <button type="button" className="round" disabled={busy} aria-pressed={voice.listening} aria-label={voice.listening ? "Stop listening" : "Speak your order"} onClick={voice.toggle}><Mic /></button>
+              </>
+            )}
+            {busy ? <button type="button" className="round send" aria-label="Stop" onClick={stop}><Square /></button>
+              : <button className="round send" aria-label="Send" disabled={!draft.trim()}><ArrowUp /></button>}
+          </div>
         </form>
       </main>
-      <aside className={ticketOpen ? "counter open" : "counter"} aria-label="Your order">
-        <button className="peek" aria-expanded={ticketOpen} onClick={() => setTicketOpen(!ticketOpen)}>
-          <span>{count === 0 ? "Your order is empty" : `${count} ${count === 1 ? "item" : "items"}`}</span>{count > 0 && <b>{rupees(cart!.total)}</b>}
-        </button>
-        <CartTicket cart={cart} address={address} busy={cartBusy || busy} error={cartError} onQuantity={setQuantity} onCheckout={() => say("Show me the order summary")} onFriendPick={refreshCart} />
-      </aside>
+      <aside className="counter" aria-label="Your order">{panel}</aside>
+      {/* On a phone the same panel is a sheet that opens from a bar at the bottom. */}
+      <Drawer.Root open={sheetOpen} onOpenChange={setSheetOpen}>
+        <Drawer.Trigger className="peek">
+          <span>{count > 0 ? `${count} on your thali` : newest && newest.status !== "CANCELLED" ? STAGES[stageOf(newest)]![1] : "Your thali is empty"}</span>
+          {count > 0 && <b>{rupees(cart!.total)}</b>}
+        </Drawer.Trigger>
+        <Drawer.Portal>
+          <Drawer.Overlay className="veil" />
+          <Drawer.Content className="sheet" aria-describedby={undefined}><Drawer.Handle /><Drawer.Title className="unseen">Your order</Drawer.Title>{panel}</Drawer.Content>
+        </Drawer.Portal>
+      </Drawer.Root>
     </div>
   );
 }

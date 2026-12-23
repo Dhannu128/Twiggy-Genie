@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   title: "Twiggy Genie",
   description: "Say what you feel like eating. Genie finds it, checks it against your diet and allergies, and orders after your yes.",
 };
-export const viewport: Viewport = { themeColor: "#0c4a36" };
+export const viewport: Viewport = { themeColor: "#f7f9fa" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return <html lang="en" className={`${latin.variable} ${devanagari.variable}`}><body>{children}</body></html>;

@@ -6,7 +6,7 @@ import { ALLERGENS, CITIES, DIETS, type Allergen, type City, type Diet } from "@
 
 export interface ProfileValues { diet: Diet; allergens: Allergen[]; city: City; area: string; address: string; budget: number }
 
-const DIET_LABEL: Record<Diet, string> = { veg: "Vegetarian", jain: "Jain", eggetarian: "Eggetarian", nonveg: "Non-vegetarian" };
+export const DIET_LABEL: Record<Diet, string> = { veg: "Vegetarian", jain: "Jain", eggetarian: "Eggetarian", nonveg: "Non-vegetarian" };
 
 export function readProfile(form: FormData): ProfileValues {
   return {

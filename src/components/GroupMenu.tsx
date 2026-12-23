@@ -3,6 +3,9 @@ import { useCallback, useEffect, useState } from "react";
 import type { getGroupMenu } from "@/lib/services/group";
 import type { Allergen, Diet } from "@/lib/domain/types";
 import { api, rupees } from "./api";
+import { Brand } from "./Brand";
+import { DishArt } from "./DishArt";
+import { Spice } from "./Message";
 import { DietFields } from "./ProfileFields";
 import { VegMark } from "./VegMark";
 
@@ -41,6 +44,7 @@ export function GroupMenu({ code }: { code: string }) {
   if (!menu) return <main className="group">{error ? <p className="error" role="alert">{error}</p> : <p role="status">Loading the menu.</p>}</main>;
   return (
     <main className="group">
+      <Brand />
       <h1>Add to {menu.host}’s order from {menu.restaurant}</h1>
       <label className="field">Your name<input value={friend} maxLength={40} onChange={(e) => setFriend(e.target.value)} autoComplete="given-name" /></label>
       <DietFields diet={diet} allergens={allergens} onDiet={setDiet} onAllergens={setAllergens} />
@@ -53,10 +57,10 @@ export function GroupMenu({ code }: { code: string }) {
         <ul className="dishes">
           {menu.dishes.map((d) => (
             <li key={d.id}>
-              <VegMark type={d.veg_type} />
-              <strong>{d.name}</strong>
-              <span>{rupees(d.price)}, spice {d.spice_level} of 5</span>
-              <button disabled={busy} onClick={() => add(d)}>Add</button>
+              <DishArt name={d.name} />
+              <h3><VegMark type={d.veg_type} />{d.name}</h3>
+              <p className="facts"><Spice level={d.spice_level} /></p>
+              <button disabled={busy} onClick={() => add(d)}>Add for {rupees(d.price)}</button>
             </li>
           ))}
         </ul>

@@ -4,6 +4,8 @@ import { useState, type FormEvent } from "react";
 import { AREAS } from "@/lib/domain/locations";
 import type { NewProfile } from "@/lib/services/auth";
 import { api, rupees, type TrackedOrder } from "./api";
+import { Brand } from "./Brand";
+import { DishArt } from "./DishArt";
 import { ProfileFields, readProfile } from "./ProfileFields";
 
 export function Account({ name, profile, orders }: { name: string; profile: NewProfile; orders: TrackedOrder[] }) {
@@ -25,7 +27,7 @@ export function Account({ name, profile, orders }: { name: string; profile: NewP
 
   return (
     <div className="account">
-      <header className="bar"><span className="brand">Twiggy Genie</span><Link href="/">Back to chat</Link><button className="link" onClick={logOut}>Log out</button></header>
+      <header className="bar"><Brand /><nav><Link className="link" href="/">Back to chat</Link><button className="link" onClick={logOut}>Log out</button></nav></header>
       <main>
         <section>
           <h1>{name === "Guest" ? "Your profile" : `${name}’s profile`}</h1>
@@ -37,9 +39,9 @@ export function Account({ name, profile, orders }: { name: string; profile: NewP
         </section>
         <section>
           <h2>Past orders</h2>
-          {orders.length === 0 ? <p>Your orders will show up here.</p> : (
+          {orders.length === 0 ? <p>No orders yet. Once you order, it shows up here and Genie remembers what you like.</p> : (
             <ul className="history">{orders.map((o) => (
-              <li key={o.order_id}><strong>{o.restaurant.name}</strong><b>{rupees(o.total)}</b>
+              <li key={o.order_id}><DishArt name={o.items[0]!.name} /><strong>{o.restaurant.name}</strong><b>{rupees(o.total)}</b>
                 <span>{o.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</span><span>{o.status.toLowerCase().replaceAll("_", " ")}</span></li>
             ))}</ul>
           )}

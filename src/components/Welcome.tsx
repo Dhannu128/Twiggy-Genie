@@ -1,8 +1,12 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { api } from "./api";
+import { Brand } from "./Brand";
 import { ProfileFields, readProfile } from "./ProfileFields";
+import { Thali } from "./Thali";
 import { VegMark } from "./VegMark";
+
+const SAMPLE = ["Mysore Masala Dosa", "Paneer Butter Masala", "Lemon Rice", "Gulab Jamun", "Sprouts Chaat"].map((name) => ({ dish_id: name, name, quantity: 1 }));
 
 export function Welcome() {
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -32,19 +36,17 @@ export function Welcome() {
   return (
     <main className="welcome">
       <section className="pitch">
-        <p className="brand">Twiggy Genie</p>
-        <h1>Say it the way you’d say it to a friend.</h1>
-        <div className="docket sample" aria-label="Example order">
-          <p className="ask">“Something spicy under ₹300, here in 30 minutes. No peanuts, I’m vegetarian.”</p>
-          <ul className="lines">
-            <li><VegMark type="veg" /><span>Mysore Masala Dosa</span><b>₹272</b></li>
-          </ul>
-          <p>Peanut free, 23 minutes away. Genie orders only after you say yes.</p>
+        <Brand />
+        <h1>Say what you feel like eating. Genie orders it.</h1>
+        <div className="sample">
+          <Thali dishes={SAMPLE} />
+          <p className="mine">Something spicy under ₹300, here in 30 minutes. No peanuts.</p>
+          <p className="reply"><VegMark type="veg" />Mysore Masala Dosa, ₹272. Peanut free and 23 minutes away. Shall I place it?</p>
         </div>
       </section>
       <section className="entry">
         <button className="primary" disabled={busy} onClick={() => enter("/api/auth/demo")}>Try it as a guest</button>
-        <p className="hint">You get a ready profile: vegetarian, allergic to peanuts, in Bengaluru.</p>
+        <p className="hint">No sign-up. You get a sample profile: vegetarian, allergic to peanuts, in Bengaluru.</p>
         <form onSubmit={submit}>
           <h2>{mode === "login" ? "Log in" : "Create your account"}</h2>
           {mode === "signup" && <label className="field">Name<input name="name" required maxLength={80} autoComplete="name" /></label>}
