@@ -1,0 +1,132 @@
+import { and, asc, eq, sql, type SQL } from "drizzle-orm";
+import { getDb } from "@/db";
+import { dishes, restaurants, type Dish, type Profile, type Restaurant } from "@/db/schema";
+import { travelMinutes } from "@/lib/domain/eta";
+import { findSafetyProblem, type SafetyRules } from "@/lib/domain/safety";
+import type { Allergen, Diet } from "@/lib/domain/types";
+import { cleanDescription } from "@/lib/domain/untrusted-text";
+import { CommerceError } from "@/lib/errors";
+
+export interface SearchFilters {
+  query?: string;
+  cuisine?: string;
+  vegOnly?: boolean;
+  maxPrice?: number;
+  minRating?: number;
+  maxEtaMinutes?: number;
+  minSpice?: number;
+  maxSpice?: number;
+  /** Stated for this request only. They add to the profile and never relax it. */
+  extraAllergens?: Allergen[];
+  extraDiet?: Diet;
+  includeClosed?: boolean;
+  limit?: number;
+}
+
+const DISHES_PER_RESTAURANT = 4;
+
+export function rulesFor(profile: Profile, extraAllergens: Allergen[] = [], extraDiet?: Diet | null): SafetyRules {
+  return {
+    allergens: [...new Set([...profile.allergens, ...extraAllergens])],
+    diets: extraDiet ? [profile.diet, extraDiet] : [profile.diet],
+  };
+}
+
+export function presentDish(dish: Dish, etaMinutes: number) {
+  return {
+    id: dish.id, name: dish.name, price: dish.price, veg_type: dish.vegType, jain_friendly: dish.jainFriendly,
+    spice_level: dish.spiceLevel, allergens: dish.allergens, rating: dish.rating, eta_minutes: etaMinutes,
+  };
+}
+
+export function presentRestaurant(r: Restaurant) {
+  const description = cleanDescription(r.description);
+  return {
+    id: r.id, name: r.name, city: r.city, cuisine: r.cuisine, rating: r.rating, price_band: r.priceBand,
+    open_hours: r.openHours, is_open: r.isOpen, description: description.text,
+    ...(description.removed ? { notice: "Part of this restaurant's description was removed because it tried to give instructions." } : {}),
+  };
+}
+
+const FILLER = new Set([
+  "a", "an", "and", "the", "some", "any", "me", "my", "i", "want", "get", "order", "please", "food", "dish", "meal",
+  "for", "with", "from", "of", "in", "something", "restaurant", "near",
+]);
+const singular = (word: string) => (word.length > 3 ? word.replace(/(?<!s)s$/, "") : word);
+
+export function searchWords(query: string): string[] {
+  return query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !FILLER.has(w)).map(singular);
+}
+
+export async function searchCatalogue(profile: Profile, filters: SearchFilters) {
+  const where: SQL[] = [eq(restaurants.city, profile.city)];
+  if (!filters.includeClosed) where.push(eq(restaurants.isOpen, true));
+  if (filters.cuisine) where.push(sql`position(lower(${filters.cuisine}) in lower(${restaurants.cuisine})) > 0`);
+  if (filters.minRating !== undefined) where.push(sql`${restaurants.rating} >= ${filters.minRating}`);
+  if (filters.vegOnly) where.push(eq(dishes.vegType, "veg"));
+  if (filters.maxPrice !== undefined) where.push(sql`${dishes.price} <= ${filters.maxPrice}`);
+  if (filters.minSpice !== undefined) where.push(sql`${dishes.spiceLevel} >= ${filters.minSpice}`);
+  if (filters.maxSpice !== undefined) where.push(sql`${dishes.spiceLevel} <= ${filters.maxSpice}`);
+  for (const word of searchWords(filters.query ?? "")) {
+    where.push(sql`position(${word} in lower(${dishes.name} || ' ' || ${restaurants.name} || ' ' || ${restaurants.cuisine})) > 0`);
+  }
+
+  const rows = await (await getDb()).select({ dish: dishes, restaurant: restaurants })
+    .from(dishes).innerJoin(restaurants, eq(dishes.restaurantId, restaurants.id)).where(and(...where));
+
+  const rules = rulesFor(profile, filters.extraAllergens, filters.extraDiet);
+  const hidden = { allergen: 0, diet: 0 };
+  const groups = new Map<string, { restaurant: Restaurant; dishes: { dish: Dish; eta: number }[] }>();
+  for (const { dish, restaurant } of rows) {
+    const eta = dish.prepMinutes + travelMinutes(restaurant, profile);
+    if (filters.maxEtaMinutes !== undefined && eta > filters.maxEtaMinutes) continue;
+    // Counted rather than dropped silently, so the agent can say why "prawn curry" found nothing.
+    const problem = findSafetyProblem(dish, rules);
+    if (problem) {
+      hidden[problem.code === "ALLERGEN_CONFLICT" ? "allergen" : "diet"] += 1;
+      continue;
+    }
+    const group = groups.get(restaurant.id) ?? { restaurant, dishes: [] };
+    group.dishes.push({ dish, eta });
+    groups.set(restaurant.id, group);
+  }
+
+  const found = [...groups.values()].map(({ restaurant, dishes: matches }) => {
+    matches.sort((a, b) => b.dish.rating - a.dish.rating || a.eta - b.eta || a.dish.id.localeCompare(b.dish.id));
+    return {
+      ...presentRestaurant(restaurant),
+      eta_minutes: Math.min(...matches.map((m) => m.eta)),
+      matching_dish_count: matches.length,
+      dishes: matches.slice(0, DISHES_PER_RESTAURANT).map((m) => presentDish(m.dish, m.eta)),
+    };
+  });
+  found.sort((a, b) => Number(b.is_open) - Number(a.is_open) || b.rating - a.rating || a.eta_minutes - b.eta_minutes || a.id.localeCompare(b.id));
+
+  return {
+    city: profile.city,
+    applied_rules: { diets: rules.diets, avoiding_allergens: rules.allergens },
+    total_restaurants: found.length,
+    hidden_for_safety: hidden,
+    restaurants: found.slice(0, filters.limit ?? 5),
+  };
+}
+
+export async function getMenu(profile: Profile, restaurantId: string, extra: { allergens?: Allergen[]; diet?: Diet } = {}) {
+  const db = await getDb();
+  const [restaurant] = await db.select().from(restaurants).where(eq(restaurants.id, restaurantId));
+  if (!restaurant) throw new CommerceError("NOT_FOUND", `There is no restaurant with id ${restaurantId}.`);
+  const menu = await db.select().from(dishes).where(eq(dishes.restaurantId, restaurantId)).orderBy(asc(dishes.id));
+  const travel = travelMinutes(restaurant, profile);
+  const rules = rulesFor(profile, extra.allergens, extra.diet);
+  return {
+    restaurant: { ...presentRestaurant(restaurant), delivers_to_you: restaurant.city === profile.city },
+    dishes: menu.map((dish) => {
+      const problem = findSafetyProblem(dish, rules);
+      return {
+        ...presentDish(dish, dish.prepMinutes + travel),
+        allowed_for_you: problem === null,
+        blocked_reason: problem?.message ?? null,
+      };
+    }),
+  };
+}
