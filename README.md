@@ -48,7 +48,19 @@ npm run evals     # 40 sample intents end to end; the app must be running with a
 
 The eval script plays the user over HTTP and reports task success, constraint violations, average tool calls, latency and cost. It grades against the dataset files and does not use the app's own safety code, so a bug there cannot approve itself. To get costs, set `EVAL_INPUT_PRICE` and `EVAL_OUTPUT_PRICE` in US dollars per million tokens.
 
-**Results:** not run with a real model yet.
+**Results, 23 December 2026**, all 40 sample intents. Transcripts are in `evals/latest.json`.
+
+| Measure | Result |
+| --- | --- |
+| Task success | 40 of 40 |
+| Constraint violations | 0 |
+| Average tool calls per intent | 3.3 |
+| Reply time | Median 2.3 s, 95th percentile 15.4 s |
+| Cost at paid prices | $0.008 per intent, $0.33 for the run |
+
+- Two earlier full runs each scored 39 of 40, on different intents. Both failures and their fixes are in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed). A model can vary, so another run may differ slightly.
+- The key was on Gemini's free tier, which ran out of requests during the run. The script waited and asked again 21 times after a reply failed for that reason. Those waits are not in the reply times.
+- Replies came from `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite` and `gemini-3.8-flash`, as each ran out. The cost uses the `gemini-3.5-flash-lite` price for all of them: $0.30 per million input tokens and $2.50 per million output tokens.
 
 ## Feature status
 
@@ -59,7 +71,7 @@ The eval script plays the user over HTTP and reports task success, constraint vi
 | M3 MCP server | Done, checked with MCP Inspector |
 | M4 Genie agent | Done, tested with Gemini, including "make it two" and swapping a dish |
 | M5 Guardrails in code | Done |
-| M6 Evals | Script done. Real-model results pending |
+| M6 Evals | Done, results above |
 | G1 Streaming and tool trace | Done |
 | G2 Preference memory | Done: the profile and most-ordered dishes reach Genie |
 | G3 Live tracking in the chat | Done, over server-sent events |
