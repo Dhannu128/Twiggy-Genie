@@ -42,7 +42,7 @@ export function buildServer({ id: userId, profile }: CurrentUser): McpServer {
   }, (a) => reply(async () => searchCatalogue(profile, {
     query: a.query, cuisine: a.cuisine, vegOnly: a.veg_only, maxPrice: a.max_price, minRating: a.min_rating,
     maxEtaMinutes: a.max_eta_minutes, minSpice: a.min_spice, maxSpice: a.max_spice,
-    extraAllergens: toAllergens(a.avoid_allergens ?? []), extraDiet: a.diet, includeClosed: a.include_closed, limit: a.limit,
+    extraAllergens: toAllergens(a.avoid_allergens ?? []), extraDiet: a.diet, limit: a.limit,
   })));
 
   server.registerTool("get_menu", {

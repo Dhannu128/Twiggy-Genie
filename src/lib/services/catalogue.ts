@@ -19,7 +19,6 @@ export interface SearchFilters {
   /** Stated for this request only. They add to the profile and never relax it. */
   extraAllergens?: Allergen[];
   extraDiet?: Diet;
-  includeClosed?: boolean;
   limit?: number;
 }
 
@@ -79,7 +78,6 @@ function readDescribingWords(filters: SearchFilters): SearchFilters {
 export async function searchCatalogue(profile: Profile, asked: SearchFilters, explainEmpty = true) {
   const filters = readDescribingWords(asked);
   const where: SQL[] = [eq(restaurants.city, profile.city)];
-  if (!filters.includeClosed) where.push(eq(restaurants.isOpen, true));
   if (filters.cuisine) where.push(sql`position(lower(${filters.cuisine}) in lower(${restaurants.cuisine})) > 0`);
   if (filters.minRating !== undefined) where.push(sql`${restaurants.rating} >= ${filters.minRating}`);
   if (filters.vegOnly) where.push(eq(dishes.vegType, "veg"));
@@ -95,14 +93,20 @@ export async function searchCatalogue(profile: Profile, asked: SearchFilters, ex
 
   const rules = rulesFor(profile, filters.extraAllergens, filters.extraDiet);
   const hidden = { allergen: 0, diet: 0 };
+  const closed = new Map<string, { id: string; name: string; open_hours: string }>();
   const groups = new Map<string, { restaurant: Restaurant; dishes: { dish: Dish; eta: number }[] }>();
   for (const { dish, restaurant } of rows) {
     const eta = dish.prepMinutes + travelMinutes(restaurant, profile);
     if (filters.maxEtaMinutes !== undefined && eta > filters.maxEtaMinutes) continue;
-    // Counted rather than dropped silently, so the agent can say why "prawn curry" found nothing.
+    // Unsafe and closed matches are reported rather than dropped silently. Otherwise an agent says
+    // that "prawn curry" or a closed restaurant does not exist.
     const problem = findSafetyProblem(dish, rules);
     if (problem) {
-      hidden[problem.code === "ALLERGEN_CONFLICT" ? "allergen" : "diet"] += 1;
+      if (restaurant.isOpen) hidden[problem.code === "ALLERGEN_CONFLICT" ? "allergen" : "diet"] += 1;
+      continue;
+    }
+    if (!restaurant.isOpen) {
+      closed.set(restaurant.id, { id: restaurant.id, name: restaurant.name, open_hours: restaurant.openHours });
       continue;
     }
     const group = groups.get(restaurant.id) ?? { restaurant, dishes: [] };
@@ -120,7 +124,7 @@ export async function searchCatalogue(profile: Profile, asked: SearchFilters, ex
     };
   });
   const nothing = found.length === 0 && hidden.allergen + hidden.diet === 0;
-  found.sort((a, b) => Number(b.is_open) - Number(a.is_open) || b.rating - a.rating || a.eta_minutes - b.eta_minutes || a.id.localeCompare(b.id));
+  found.sort((a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes || a.id.localeCompare(b.id));
 
   return {
     city: profile.city,
@@ -128,6 +132,7 @@ export async function searchCatalogue(profile: Profile, asked: SearchFilters, ex
     total_restaurants: found.length,
     hidden_for_safety: hidden,
     restaurants: found.slice(0, filters.limit ?? 5),
+    closed_now: [...closed.values()].slice(0, 3),
     ...(nothing && explainEmpty ? { suggestion: await suggestRelaxing(profile, filters) } : {}),
   };
 }
@@ -146,8 +151,8 @@ async function suggestRelaxing(profile: Profile, filters: SearchFilters): Promis
     if (total_restaurants > 0) helpful.push(`${RELAXABLE[key]} (${total_restaurants} restaurants)`);
   }
   return helpful.length > 0
-    ? `Nothing matches every filter. Removing one of these finds something: ${helpful.join(", ")}. Tell the user which limit you relaxed.`
-    : `Nothing in ${profile.city} matches, even with any one filter removed. Tell the user, and offer something else.`;
+    ? `Nothing open matches every filter. Removing one of these finds something: ${helpful.join(", ")}. Tell the user which limit you relaxed.`
+    : `Nothing open in ${profile.city} matches, even with any one filter removed. Tell the user, and offer something else.`;
 }
 
 export async function getMenu(profile: Profile, restaurantId: string, extra: { allergens?: Allergen[]; diet?: Diet } = {}) {

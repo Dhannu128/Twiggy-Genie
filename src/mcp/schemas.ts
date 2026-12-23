@@ -28,7 +28,6 @@ export const inputs = {
     max_spice: number().int().min(0).max(5).optional().describe("Use 2 for mild or light"),
     avoid_allergens: avoidAllergens,
     diet,
-    include_closed: z.boolean().optional().describe("Also list closed restaurants. They cannot take orders."),
     limit: number().int().min(1).max(20).optional(),
   })),
   get_menu: forgiving(z.object({
@@ -96,6 +95,8 @@ export const outputs = {
       .describe("Dishes that matched the words but break the user's allergy or diet rules"),
     suggestion: z.string().optional().describe("Present when nothing matched: which filter to relax"),
     restaurants: z.array(restaurant.extend({ eta_minutes: z.number(), matching_dish_count: z.number(), dishes: z.array(dish) })),
+    closed_now: z.array(z.object({ id: z.string(), name: z.string(), open_hours: z.string() }))
+      .describe("Restaurants that match but are closed. They exist, but cannot take orders."),
   }),
   get_menu: z.object({
     restaurant: restaurant.extend({ delivers_to_you: z.boolean() }),

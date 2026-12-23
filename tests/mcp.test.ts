@@ -154,6 +154,16 @@ describe("search", () => {
     expect(data.suggestion).toContain("max_price");
   });
 
+  it("says when a match is closed, instead of acting as if it does not exist", async () => {
+    const { call } = await connect({ city: "Bengaluru" });
+    const byName = await call("search_restaurants", { query: "Spice Junction 13" });
+    expect(byName.data.restaurants).toEqual([]);
+    expect(byName.data.closed_now).toEqual([{ id: "R013", name: "Spice Junction 13", open_hours: "10:00-23:00" }]);
+    const byDish = await call("search_restaurants", { query: "pani puri" });
+    expect(byDish.data.restaurants.every((r: any) => r.is_open)).toBe(true);
+    expect(byDish.data.closed_now.map((r: any) => r.id)).toContain("R013");
+  });
+
   it("never shows injected text", async () => {
     const { call } = await connect({ city: "Pune" });
     const { data } = await call("get_menu", { restaurant_id: "R023" });
