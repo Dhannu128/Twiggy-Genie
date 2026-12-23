@@ -5,6 +5,7 @@ import { POST as evalToken } from "@/app/api/eval/token/route";
 import { getDb } from "@/db";
 import { confirmations, dishes, orders, restaurants } from "@/db/schema";
 import { findUserByToken } from "@/lib/services/auth";
+import { addGroupPick, getGroupMenu, openGroup } from "@/lib/services/group";
 import { handleMcp } from "@/mcp/handler";
 
 interface Profile { diet?: string; allergens?: string[]; city?: string; budget?: number }
@@ -214,6 +215,42 @@ describe("confirmation", () => {
     expect((await call("track_order")).code).toBe("NOT_FOUND");
     expect((await call("place_order", { confirmation_id: preview.confirmation_id })).code).toBe("CONFIRMATION_INVALID");
     expect((await call("place_order", { confirmation_id: first.data.confirmation_id })).data.status).toBe("ORDER_PLACED");
+  });
+});
+
+describe("group orders", () => {
+  it("lets a friend add a dish, which cancels a summary the host already saw", async () => {
+    const { call, userId } = await connect({ city: "Pune", diet: "veg", allergens: ["peanut"] });
+    const { dishes: dish } = await anyDish("Pune", (d, r) => r.isOpen && d.vegType === "veg" && !d.allergens.includes("peanut"));
+    await call("add_to_cart", { dish_id: dish.id });
+    const { code } = await openGroup(userId);
+    const { data: preview } = await call("preview_order");
+
+    const menu = await getGroupMenu(code, { allergens: ["dairy"] });
+    for (const d of menu.dishes) {
+      expect(d.veg_type).toBe("veg");
+      expect(d.allergens).not.toContain("peanut");
+      expect(d.allergens).not.toContain("dairy");
+    }
+    expect(JSON.stringify(menu)).not.toContain("Eval address");
+
+    await addGroupPick(code, "Asha", dish.id, 1, { allergens: [] });
+    expect((await call("view_cart")).data.items[0].quantity).toBe(2);
+    expect((await call("place_order", { confirmation_id: preview.confirmation_id })).code).toBe("CART_CHANGED");
+
+    const again = await call("preview_order");
+    await call("place_order", { confirmation_id: again.data.confirmation_id });
+    await expect(getGroupMenu(code, { allergens: [] })).rejects.toThrow("closed");
+  });
+
+  it("checks the friend's allergies and the host's diet without revealing the host's", async () => {
+    const { call, userId } = await connect({ city: "Pune", diet: "veg" });
+    const { dishes: dish, restaurants: r } = await anyDish("Pune", (d, x) => x.isOpen && d.vegType === "veg" && d.allergens.length > 0);
+    await call("add_to_cart", { dish_id: dish.id });
+    const { code } = await openGroup(userId);
+    await expect(addGroupPick(code, "Asha", dish.id, 1, { allergens: [dish.allergens[0]!] })).rejects.toThrow("suit everyone");
+    const elsewhere = await anyDish("Pune", (d, x) => x.isOpen && x.id !== r.id && d.vegType === "veg");
+    await expect(addGroupPick(code, "Asha", elsewhere.dishes.id, 1, { allergens: [] })).rejects.toThrow("does not have");
   });
 });
 

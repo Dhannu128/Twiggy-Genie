@@ -163,7 +163,7 @@ async function removeLine(tx: Tx, userId: string, dishId: string) {
 }
 
 const STRICTNESS: Record<Diet, number> = { nonveg: 0, eggetarian: 1, veg: 2, jain: 3 };
-function stricterDiet(a: Diet | null, b: Diet | undefined): Diet | null {
+export function stricterDiet(a: Diet | null, b: Diet | undefined): Diet | null {
   if (!a || !b) return a ?? b ?? null;
   return STRICTNESS[a] >= STRICTNESS[b] ? a : b;
 }

@@ -47,7 +47,8 @@ export function Chat({ userId, name, address, usual }: Props) {
 
   // Refresh the ticket whenever a tool finishes, while the reply is still streaming.
   const finishedTools = messages.reduce((n, m) => n + m.parts.filter((p) => isToolUIPart(p) && p.state === "output-available").length, 0);
-  useEffect(() => { api<Cart>("/api/cart").then(setCart).catch((e: Error) => setCartError(e.message)); }, [finishedTools]);
+  const refreshCart = useCallback(() => { api<Cart>("/api/cart").then(setCart).catch((e: Error) => setCartError(e.message)); }, []);
+  useEffect(refreshCart, [finishedTools, refreshCart]);
 
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [messages, status]);
 
@@ -113,7 +114,7 @@ export function Chat({ userId, name, address, usual }: Props) {
         <button className="peek" aria-expanded={ticketOpen} onClick={() => setTicketOpen(!ticketOpen)}>
           <span>{count === 0 ? "Your order is empty" : `${count} ${count === 1 ? "item" : "items"}`}</span>{count > 0 && <b>{rupees(cart!.total)}</b>}
         </button>
-        <CartTicket cart={cart} address={address} busy={cartBusy || busy} error={cartError} onQuantity={setQuantity} onCheckout={() => say("Show me the order summary")} />
+        <CartTicket cart={cart} address={address} busy={cartBusy || busy} error={cartError} onQuantity={setQuantity} onCheckout={() => say("Show me the order summary")} onFriendPick={refreshCart} />
       </aside>
     </div>
   );

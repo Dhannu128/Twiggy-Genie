@@ -48,3 +48,26 @@ export function ProfileFields({ initial }: { initial?: Partial<ProfileValues> })
     </>
   );
 }
+
+/** The same diet and allergy choices for a friend in a group order, who has no saved profile. */
+export function DietFields({ diet, allergens, onDiet, onAllergens }: {
+  diet: Diet; allergens: Allergen[]; onDiet: (diet: Diet) => void; onAllergens: (allergens: Allergen[]) => void;
+}) {
+  return (
+    <>
+      <fieldset className="choices">
+        <legend>What do you eat?</legend>
+        {DIETS.map((d) => <label key={d}><input type="radio" name="diet" checked={d === diet} onChange={() => onDiet(d)} /><span>{DIET_LABEL[d]}</span></label>)}
+      </fieldset>
+      <fieldset className="choices">
+        <legend>Anything you are allergic to?</legend>
+        {ALLERGENS.map((a) => (
+          <label key={a}>
+            <input type="checkbox" checked={allergens.includes(a)} onChange={(e) => onAllergens(e.target.checked ? [...allergens, a] : allergens.filter((x) => x !== a))} />
+            <span>{allergenLabel(a)}</span>
+          </label>
+        ))}
+      </fieldset>
+    </>
+  );
+}

@@ -126,6 +126,23 @@ export const chatTurns = pgTable("chat_turns", {
   createdAt: createdAt(),
 }, (t) => [index("chat_turns_user_idx").on(t.userId, t.createdAt)]);
 
+/** Lets friends without an account add to one user's cart. Whoever has the code can use it until it expires. */
+export const groupLinks = pgTable("group_links", {
+  code: text("code").primaryKey(),
+  userId: uuid("user_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+/** Who added what through a link. The cart stays the only source of what will be ordered. */
+export const groupPicks = pgTable("group_picks", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  code: text("code").notNull().references(() => groupLinks.code, { onDelete: "cascade" }),
+  friend: text("friend").notNull(),
+  dishId: text("dish_id").notNull().references(() => dishes.id),
+  quantity: integer("quantity").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("group_picks_code_idx").on(t.code)]);
+
 export type Dish = typeof dishes.$inferSelect;
 export type Restaurant = typeof restaurants.$inferSelect;
 export type Profile = typeof profiles.$inferSelect;

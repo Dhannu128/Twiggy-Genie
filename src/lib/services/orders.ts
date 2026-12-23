@@ -5,6 +5,7 @@ import { confirmations, orderItems, orders, restaurants, type Order, type OrderI
 import { canCancel, currentStatus, secondsToDelivery, timeline } from "@/lib/domain/order-status";
 import { CommerceError } from "@/lib/errors";
 import { assertOrderable, cartTotals, clearCart, lockCart, presentCart, readCart, type CartState } from "./cart";
+import { closeGroup } from "./group";
 
 export const CONFIRMATION_MINUTES = 10;
 /** Orders above this amount need a second, separate yes. */
@@ -101,6 +102,7 @@ export async function placeOrder(userId: string, profile: Profile, confirmationI
     })));
     await tx.update(confirmations).set({ usedAt: now, orderId: order!.id }).where(eq(confirmations.id, confirmation.id));
     await clearCart(tx, userId);
+    await closeGroup(tx, userId);
     return { status: "ORDER_PLACED" as const, already_placed: false, order: await loadOrder(tx, userId, order!.id) };
   });
 }

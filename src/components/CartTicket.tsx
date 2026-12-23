@@ -1,10 +1,11 @@
 "use client";
 import { rupees, type Cart } from "./api";
+import { GroupShare } from "./GroupShare";
 import { VegMark } from "./VegMark";
 
-interface Props { cart: Cart | null; address: string; busy: boolean; error: string; onQuantity: (dishId: string, quantity: number) => void; onCheckout: () => void }
+interface Props { cart: Cart | null; address: string; busy: boolean; error: string; onQuantity: (dishId: string, quantity: number) => void; onCheckout: () => void; onFriendPick: () => void }
 
-export function CartTicket({ cart, address, busy, error, onQuantity, onCheckout }: Props) {
+export function CartTicket({ cart, address, busy, error, onQuantity, onCheckout, onFriendPick }: Props) {
   if (!cart || cart.items.length === 0) {
     return (
       <div className="docket empty">
@@ -36,6 +37,7 @@ export function CartTicket({ cart, address, busy, error, onQuantity, onCheckout 
       {cart.over_budget && <p className="caution">This is above your usual {rupees(cart.budget)}.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <button className="primary" disabled={busy} onClick={onCheckout}>Review order</button>
+      <GroupShare onPick={onFriendPick} />
     </div>
   );
 }
