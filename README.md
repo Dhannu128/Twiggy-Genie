@@ -24,12 +24,39 @@ curl -X POST http://localhost:3000/api/eval/token \
 
 This creates a fresh user and returns `{"token":"..."}`. Send it as `Authorization: Bearer <token>` to `/mcp`.
 
-## Connect MCP Inspector
+## Connect Claude, Cursor or another assistant
+
+The MCP server is at `/mcp`. There are two ways in.
+
+**With only the link.** The assistant opens Twiggy in the browser, you log in or continue as a guest, and you press Allow.
+
+```bash
+claude mcp add --transport http twiggy http://localhost:3000/mcp
+claude mcp login twiggy
+```
+
+Cursor (`.cursor/mcp.json`):
+
+```json
+{ "mcpServers": { "twiggy": { "url": "http://localhost:3000/mcp" } } }
+```
+
+VS Code (`.vscode/mcp.json`):
+
+```json
+{ "servers": { "twiggy": { "type": "http", "url": "http://localhost:3000/mcp" } } }
+```
+
+Claude on the web and ChatGPT run in the cloud, so they need a public address, not `localhost`. Add its `/mcp` link as a custom connector.
+
+**With a token,** for scripts and MCP Inspector:
 
 ```bash
 npx @modelcontextprotocol/inspector --cli http://localhost:3000/mcp --transport http \
   --header "Authorization: Bearer <token>" --method tools/list
 ```
+
+The link login was tested with Claude Code 2.1, FastMCP 4.2 and mcp-remote.
 
 ## Turn on Genie's chat
 
@@ -37,18 +64,25 @@ The MCP server and the API work without a model. The chat needs one: copy `.env.
 
 ## Test logins
 
-Choose the guest option on the first screen, or sign up with any email address. No email is sent. For MCP clients, use the test token above, or create a token on the Account page.
+Choose the guest option on the first screen, or sign up with any email address. No email is sent. For MCP clients, use the test token above, or create a token on the profile page.
 
 ## Tests and evals
 
-```bash
-npm test          # rules, MCP contract, confirmation and Genie's yes check
-npm run evals     # 40 sample intents end to end; the app must be running with a model key
-```
+| Command | What it checks | Needs a model key |
+| --- | --- | --- |
+| `npm test` | Rules, MCP contract, logins, confirmation, Genie's yes check, backup models | No |
+| `npm run traps` | 20 trap tasks against a running MCP server: allergens, budget, injected text, reused ids, other users' orders | No |
+| `npm run evals` | The 40 sample intents, end to end | Yes |
+| `npm run evals -- --suite conversations` | 20 longer chats: edits, second thoughts, pressure, Hinglish, cancelling | Yes |
+| `npm run evals -- --player stranger` | The sample intents with a plain model that knows only the MCP tools | Yes |
 
-The eval script plays the user over HTTP and reports task success, constraint violations, average tool calls, latency and cost. It grades against the dataset files and does not use the app's own safety code, so a bug there cannot approve itself. To get costs, set `EVAL_INPUT_PRICE` and `EVAL_OUTPUT_PRICE` in US dollars per million tokens.
+The last four take `--url` to test a live site. The evals play the user over HTTP and grade the final cart and orders, not what the assistant claims. They judge safety from the dataset files and do not use the app's own safety code, so a bug there cannot approve itself. `--trials 3` repeats every chat.
 
-**Results, 23 December 2026**, all 40 sample intents. Transcripts are in `evals/latest.json`.
+**Longer chats, 23 December 2026:** 19 of 20, with 0 broken rules. The failed chat passed after a fix. The failure and its fix are in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed). Transcripts are in `evals/conversations-genie.json`.
+
+**Plain model with only the tools, 23 December 2026:** 12 of 14. It ordered at once for "something nice" and previewed a meal above a stated price. The server's instructions now cover both. Repeating those two requests twice gave 3 of 4: a plain model can still go above a price the user stated, which Genie prevents in code. Transcripts of the first run are in `evals/samples-stranger.json`.
+
+**Sample intents, 23 December 2026,** all 40, run before the changes above. Transcripts are in `evals/samples-genie.json`.
 
 | Measure | Result |
 | --- | --- |
@@ -68,7 +102,7 @@ The eval script plays the user over HTTP and reports task success, constraint vi
 | --- | --- |
 | M1 Auth and profile | Done |
 | M2 Commerce API and order simulator | Done |
-| M3 MCP server | Done, checked with MCP Inspector |
+| M3 MCP server | Done, checked with MCP Inspector and Claude Code. Assistants can log in with only the link |
 | M4 Genie agent | Done, tested with Gemini, including "make it two" and swapping a dish |
 | M5 Guardrails in code | Done |
 | M6 Evals | Done, results above |
@@ -91,4 +125,5 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the data model and the tr
 | 4: Genie and the screens | Claude Code wrote the code and checked it in a browser with a scripted model |
 | 5: evals and group orders | Claude Code wrote the eval script, ran it, fixed what it showed, and built group orders |
 | Redesign | Claude Code reviewed the first screens, read published UX studies, wrote the design plan, drew the 46 dishes in code and rebuilt the screens |
+| Hardening | Claude Code wrote the trap tasks and longer chats, fixed what they found, and added the link login for assistants |
 | Documents | Claude Code drafted this file and ARCHITECTURE.md |

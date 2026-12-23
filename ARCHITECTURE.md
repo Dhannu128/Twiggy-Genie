@@ -30,7 +30,8 @@ Genie is an ordinary MCP client. It has the same tools and limits as Claude or C
 | `confirmations` | Ids issued by `preview_order`, with a fingerprint, expiry, step and resulting order |
 | `orders`, `order_items` | Placed orders, with names and prices copied at that moment |
 | `group_links`, `group_picks` | A shared link to one user's cart, and who added what through it |
-| `chat_turns` | One row per message to Genie, for rate limiting |
+| `rate_events` | One row per message to Genie and per wrong password, for rate limiting |
+| `oauth_codes` | One-time codes for connecting an assistant, stored as hashes |
 
 ## How an order is confirmed
 
@@ -55,9 +56,25 @@ sequenceDiagram
 
 **Why this is code and not a prompt.** A prompt is a request that a model can forget, or be talked out of. The confirmation id is a database row that only `preview_order` creates, so `place_order` cannot succeed without a preview, whichever model or client is calling.
 
-Each id belongs to one user, expires after 10 minutes and works once. It stores a hash of the dishes, quantities, prices, diet, allergens and address that were previewed. If any of these change, the id is refused with `CART_CHANGED`. Sending a used id again returns the same order, so a retry after a lost response does not order twice.
+Each id belongs to one user, expires after 10 minutes and works once. It stores a hash of the dishes, quantities, prices, diet, allergens and address that were previewed. If any of these change, the id is refused with `CART_CHANGED`. A used id is refused with `ALREADY_ORDERED`, and the answer names the order it placed. A retry after a lost response therefore learns what happened and does not order twice.
 
-**What the server cannot know.** The server can prove that a preview happened, but not that a person answered it. With Claude or Cursor, that part depends on the client. Genie controls its own chat, so it adds two checks in code: the id must come from an earlier turn, and the latest message must be a clear yes (`src/agent/affirmation.ts`).
+**What the server cannot know.** The server can prove that a preview happened, but not that a person answered it. With Claude or Cursor, that part depends on the client. MCP has a feature for asking the user directly, called elicitation. `place_order` does not use it, because clients without a person or without support for it could then never order. Genie controls its own chat, so it adds two checks in code: the id must come from an earlier turn, and the latest message must be a clear yes (`src/agent/affirmation.ts`).
+
+## Connecting an assistant
+
+A script sends a token it already has. A person can give Claude only the `/mcp` link, and this follows (OAuth 2.1, in `src/lib/services/oauth.ts`):
+
+1. The assistant calls `/mcp` without a token. The 401 answer says where to find the login details.
+2. It registers itself at `/oauth/register` with its name and the address it wants the answer at.
+3. It sends the user to `/oauth/authorize`. They log in, see who is asking and where the answer goes, and press Allow.
+4. The browser returns to the assistant with a code that lasts five minutes and works once.
+5. The assistant swaps the code for a token at `/oauth/token`.
+
+A stolen code is useless, because the swap also needs a secret that only the assistant knows (PKCE). The client id is the registration itself, encoded, so registrations need no table and nobody can fill the database with them. "Disconnect every assistant" on the profile page deletes the tokens.
+
+## Clients that are not exact
+
+Some models send `id` for `dish_id`, `"2"` for `2`, or `null` for a field they mean to leave out. `src/mcp/arguments.ts` turns these into the documented form before validation. The published schema stays strict, and a value it cannot understand, such as an unknown allergen, is still refused.
 
 ## Guardrails
 
@@ -70,6 +87,7 @@ Each id belongs to one user, expires after 10 minutes and works once. It stores 
 | A spending limit the model forgets | Genie reads it from the user's messages and adds it to every preview |
 | Order above ₹2,000 | Needs a second id, which exists only after the first is used |
 | Instructions hidden in restaurant descriptions | Suspicious sentences are removed. No tool accepts an address or a user id, so text that slips through has little to act on |
+| Guessing a password | 10 wrong tries for an email in 15 minutes, then a wait |
 | Reading another user's order | Every query is scoped to the token's user. The answer matches a missing order |
 
 ## How Genie decides to ask or act
@@ -92,13 +110,19 @@ The friend's page never shows the host's address, budget, diet or allergies. The
 
 ## When a model is slow or out of quota
 
-Free Gemini quotas are counted per model, 15 requests a minute when we tested. `src/agent/model.ts` tries a list of models in order and moves on if one fails or has not started to answer in 12 seconds. The rules do not change with the model, because they are on the server.
+Free Gemini quotas are counted per model, 15 requests a minute when we tested. `src/agent/model.ts` tries a list of models in order and moves on if one fails or has not started to answer in 12 seconds. A whole reply may take 50 seconds, and a silence of 15 seconds inside it ends it with a clear message. The rules do not change with the model, because they are on the server.
 
 ## What the evals changed
 
 **The failure.** For "something nice", Genie searched and listed restaurants when it should have asked a question. Two lines in the prompt disagreed: one said to ask about vague requests, and another said "suggest something" was enough to act on. The second line was replaced with a clear rule and an example question.
 
 **A second failure, fixed in code.** A user asked for "a dessert under 150" in a city with no desserts. Two messages later Genie previewed a ₹399 meal, because the model had forgotten the limit. `src/agent/spending-limit.ts` now reads the limit from the user's own messages, and Genie adds it to every preview until the order is placed or the user changes it. The preview fails above it.
+
+**A third failure, from the longer chats.** A user asked for pani puri from Spice Junction 13, which is closed. Genie answered that it does not exist. Search had left closed restaurants out without a word. It now lists them under `closed_now`, so every MCP client can give the real reason.
+
+**A reply that took five minutes.** The same run waited that long for the last backup model, which was the only one without a time limit. Every model now has one.
+
+**What a plain model showed.** Without Genie's prompt, a model ordered at once for "something nice", and previewed a ₹399 meal after "a dessert under 150". The server's own instructions now cover both. The limit remains the client's job there, because the server never sees the chat.
 
 **What else the transcripts showed.** Two more problems came from intents that had passed:
 
@@ -112,6 +136,7 @@ Free Gemini quotas are counted per model, 15 requests a minute when we tested. `
 | One app, not three services | One deployment, and one copy of each rule | The parts cannot scale separately |
 | Order status calculated from the time since it was placed | Needs no background worker and survives restarts | Real kitchens would need stored status events |
 | Stateless MCP server | Any server instance can answer any request | The user is looked up on every call |
+| Tokens for assistants last 60 days, with no refresh token | One less secret to store and explain | The user logs in again after 60 days |
 | Live tracking over SSE | Updates flow one way, and browsers reconnect by themselves | Each moving order holds a connection |
 | Dishes drawn in code (`DishArt.tsx`) | The dataset has no photos, and stock photos would show food the restaurants do not sell | A new dish gets a plain curry bowl until someone adds its colours |
 | Plain CSS, with `lucide-react` icons and the `vaul` bottom sheet | Small and easy to read. The two libraries cover what is slow to get right by hand | No ready-made component set |
