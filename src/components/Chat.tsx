@@ -8,7 +8,7 @@ import { Drawer } from "vaul";
 import { statedLimit } from "@/agent/spending-limit";
 import type { Diet } from "@/lib/domain/types";
 import type { Favourite } from "@/lib/services/favourites";
-import { api, orderAgain, rupees, type Cart } from "./api";
+import { api, orderAgain, readable, rupees, type Cart } from "./api";
 import { Brand } from "./Brand";
 import { DishArt } from "./DishArt";
 import type { CartChange } from "./DishRows";
@@ -23,7 +23,6 @@ import { VegMark } from "./VegMark";
 interface Props { userId: string; name: string; address: string; diet: Diet; allergens: string[]; usual: Favourite | null; hour: number; ask: string }
 
 const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
-const readable = (error: Error) => { try { return JSON.parse(error.message).error.message as string; } catch { return error.message; } };
 
 /** One tap for each cuisine in the catalogue, with a dish everybody can eat as its picture. */
 const CRAVINGS = [
@@ -122,7 +121,8 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
     <div className="shell">
       <header className="bar">
         <Brand />
-        <Link className="knows" href="/account" aria-label={`Genie orders for: ${DIET_LABEL[diet]}, ${allergens.length ? `no ${allergens.join(", ")}` : "no allergies"}, ${address}. Change this in your profile.`}>
+        <Link className="knows" href="/account">
+          <span className="unseen">Genie orders for: </span>
           <span><VegMark type={diet === "nonveg" ? "nonveg" : diet === "eggetarian" ? "egg" : "veg"} />{DIET_LABEL[diet]}</span>
           {allergens.length > 0 && <span><ShieldCheck /><i>No {allergens.join(", ")}</i></span>}
           <span className="place"><MapPin />{address}</span>
@@ -145,6 +145,7 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
             </section>
           </>
         ) : <div className="feed">
+          <h1 className="unseen">Your chat with Genie</h1>
           {messages.slice(0, Math.max(0, lastAsk)).map(show)}
             <div className="turn" ref={turn}>
               {messages.slice(Math.max(0, lastAsk)).map((m, i) => show(m, i + Math.max(0, lastAsk)))}

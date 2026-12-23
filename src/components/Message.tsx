@@ -72,6 +72,7 @@ function Dishes({ search, menu, cart, busy, onChange }: { search?: Search; menu?
   const closed = menu && !(menu.restaurant.is_open && menu.restaurant.delivers_to_you);
   return (
     <>
+      <h2 className="unseen">Dishes you can add</h2>
       <DishRows dishes={all ? dishes : dishes.slice(0, SHOWN_AT_FIRST)} cart={cart} busy={busy || closed} onChange={onChange} />
       {dishes.length > SHOWN_AT_FIRST && !all && <button className="link" onClick={() => setAll(true)}>Show all {dishes.length} dishes</button>}
     </>
@@ -102,8 +103,8 @@ const clock = (minutes: number) => new Date(Date.now() + minutes * 60_000).toLoc
 
 function Summary({ preview, cart, limits, onSay, active }: { preview: Preview; cart: Cart | null; limits: string; onSay: (text: string) => void; active: boolean }) {
   return (
-    <section className="summary" aria-label="Order summary">
-      <h3>{preview.restaurant!.name}</h3>
+    <div className="summary">
+      <h2>{preview.restaurant!.name}</h2>
       <ul className="lines">
         {preview.items.map((i) => <li key={i.dish_id}><VegMark type={i.veg_type} /><span>{i.quantity} × {i.name}</span><b>{rupees(i.line_total)}</b></li>)}
       </ul>
@@ -115,7 +116,7 @@ function Summary({ preview, cart, limits, onSay, active }: { preview: Preview; c
       {active && (sameOrder(preview, cart) ? <Yes total={preview.total} onSay={onSay} /> : (
         <><p className="caution">Your thali has changed since this summary.</p><p className="actions"><button className="primary" onClick={() => onSay("Show me the order summary")}>Review order</button></p></>
       ))}
-    </section>
+    </div>
   );
 }
 
@@ -170,7 +171,7 @@ export function Message({ message, active, busy, cart, orders, limits, onSay, on
   const { avoid_allergens, diet } = (found?.input ?? {}) as { avoid_allergens?: string[]; diet?: string };
 
   const asks = order ? ["Find me something sweet too"]
-    : preview ? preview.items.length === 1 ? ["Make it two", "Swap it for something milder"] : ["Add something sweet"]
+    : preview ? preview.items.length > 1 ? ["Add something sweet"] : [...(preview.items[0]!.quantity === 1 ? ["Make it two"] : []), "Swap it for something milder"]
     : search?.restaurants.length ? ["Something cheaper", "Something milder", "What arrives fastest?"] : [];
 
   return (

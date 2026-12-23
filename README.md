@@ -106,7 +106,7 @@ The last four take `--url` to test a live site. The evals play the user over HTT
 | M4 Genie agent | Done, tested with Gemini, including "make it two" and swapping a dish |
 | M5 Guardrails in code | Done |
 | M6 Evals | Done, results above |
-| G1 Streaming and tool trace | Done |
+| G1 Streaming and tool trace | Done. Dishes can also be added by a tap, without waiting for Genie |
 | G2 Preference memory | Done: the profile and most-ordered dishes reach Genie |
 | G3 Live tracking in the chat | Done, over server-sent events |
 | Bonus: voice | Built, not yet tested with a microphone |
@@ -114,7 +114,7 @@ The last four take `--url` to test a live site. The evals play the user over HTT
 | Bonus: time-of-day suggestions | Done: a vague request gets a question suited to the local time |
 | Bonus: group orders | Done: share a link from the cart and friends add dishes |
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the data model and the trade-offs.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the data model and the trade-offs, and [DESIGN.md](DESIGN.md) for the rules behind the screens.
 
 ## AI usage log
 
@@ -126,4 +126,5 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the data model and the tr
 | 5: evals and group orders | Claude Code wrote the eval script, ran it, fixed what it showed, and built group orders |
 | Redesign | Claude Code reviewed the first screens, read published UX studies, wrote the design plan, drew the 46 dishes in code and rebuilt the screens |
 | Hardening | Claude Code wrote the trap tasks and longer chats, fixed what they found, and added the link login for assistants |
+| Second design round | Claude Code reviewed the screens as a judge would, read published studies, wrote the plan, rebuilt the results, summary and welcome screens, and checked every flow in a browser |
 | Documents | Claude Code drafted this file and ARCHITECTURE.md |

@@ -100,7 +100,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 
 .talk { min-height: 0; min-width: 0; display: grid; grid-template-rows: 1fr auto; }
 .feed { overflow-y: auto; container-type: size; padding: 0 clamp(1rem, 3vw, 2.5rem); }
-.feed > * { width: 100%; max-width: var(--column); margin-inline: auto; padding-top: 1.5rem; }
+.feed > :not(.unseen) { width: 100%; max-width: var(--column); margin-inline: auto; padding-top: 1.5rem; }
 /* The current turn fills the view, so its question can sit at the top while the reply grows below it. */
 .turn { min-height: 100cqh; padding-bottom: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
 .mine { width: fit-content; max-width: min(85%, 34rem); margin-left: auto; padding: 0.65rem 1.1rem; background: var(--steel); border-radius: 20px 20px 5px 20px; overflow-wrap: anywhere; }
@@ -155,6 +155,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .dishes li > p { grid-column: 2 / -1; }
 
 .summary { display: grid; gap: 0.8rem; max-width: 30rem; padding: 1.4rem 1.5rem; background: var(--steel-light); border-radius: 18px; }
+.summary h2 { font-size: 1.15rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; align-items: center; }
 .now { font-size: 1.7rem; font-weight: 700; line-height: 1.15; }
 .tracker { display: grid; gap: 0.5rem; max-width: 38rem; }
@@ -239,7 +240,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   .shell .bar { min-height: 56px; gap: 0.9rem; }
   .shell .bar nav { gap: 0.4rem; }
   .shell .knows { flex: 1; gap: 0.8rem; font-size: 0.9rem; }
-  .shell .knows span:nth-child(2) { min-width: 0; }
+  .shell .knows span:nth-child(3) { min-width: 0; }
   .shell .bar nav { margin-left: 0; }
   .shell .bar .link { min-width: 44px; justify-content: center; font-size: 1.15rem; }
   .shell .bar .link svg { display: block; }

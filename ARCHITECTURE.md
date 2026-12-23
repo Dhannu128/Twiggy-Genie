@@ -84,7 +84,7 @@ Some models send `id` for `dish_id`, `"2"` for `2`, or `null` for a field they m
 | Allergy mentioned only in chat | Saved on the cart. It can add to the profile's limits, never relax them |
 | An allergen the app does not know | The request fails. Ignoring it silently could hurt someone |
 | Closed restaurant, or one in another city | Refused by the services |
-| A spending limit the model forgets | Genie reads it from the user's messages and adds it to every preview |
+| A spending limit the model forgets | Genie reads it from the user's messages and adds it to every preview. A clear yes to a named total raises it to that total only, and the summary still needs its own yes |
 | Order above ₹2,000 | Needs a second id, which exists only after the first is used |
 | Instructions hidden in restaurant descriptions | Suspicious sentences are removed. No tool accepts an address or a user id, so text that slips through has little to act on |
 | Guessing a password | 10 wrong tries for an email in 15 minutes, then a wait |
@@ -119,6 +119,8 @@ Free Gemini quotas are counted per model, 15 requests a minute when we tested. `
 **A second failure, fixed in code.** A user asked for "a dessert under 150" in a city with no desserts. Two messages later Genie previewed a ₹399 meal, because the model had forgotten the limit. `src/agent/spending-limit.ts` now reads the limit from the user's own messages, and Genie adds it to every preview until the order is placed or the user changes it. The preview fails above it.
 
 **A third failure, from the longer chats.** A user asked for pani puri from Spice Junction 13, which is closed. Genie answered that it does not exist. Search had left closed restaurants out without a word. It now lists them under `closed_now`, so every MCP client can give the real reason.
+
+**The limit was then too strict.** Someone asked for food under ₹300, added a dish and said "make it two". Genie quietly put it back to one to stay under ₹300, and "yes, that is fine" did not lift the limit. Genie now keeps what the user asked for, says the new total and asks. A clear yes accepts that total.
 
 **A reply that took five minutes.** The same run waited that long for the last backup model, which was the only one without a time limit. Every model now has one.
 

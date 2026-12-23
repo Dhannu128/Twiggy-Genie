@@ -1,4 +1,4 @@
-import { simulateReadableStream, streamText } from "ai";
+import { simulateReadableStream, streamText, type UIMessage } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isClearYes } from "@/agent/affirmation";
@@ -89,6 +89,19 @@ describe("a spending limit stated in chat", () => {
     [["a dessert under 150", "ok, the budget doesn't matter"], null],
     [["a dessert under 150", "actually under 100"], 100],
   ])("reads %j as %s", (texts, limit) => expect(said(...texts)).toBe(limit));
+
+  it("rises to the total Genie named when the user agrees, and not when a cheaper order was shown", () => {
+    const say = (text: string): UIMessage => ({ id: text, role: "user", parts: [{ type: "text", text }] });
+    const previews = (...outputs: object[]): UIMessage => ({
+      id: "reply", role: "assistant",
+      parts: outputs.map((output, i) => ({ type: "tool-preview_order", toolCallId: String(i), state: "output-available", input: {}, output })),
+    });
+    const refused = { isError: true, content: [{ type: "text", text: JSON.stringify({ error: { code: "OVER_MAX_TOTAL", message: "The total is ₹1,572, above the ₹300 limit the user gave." } }) }] };
+    const shown = { structuredContent: { total: 286 } };
+    expect(statedLimit([say("under 300"), previews(refused), say("yes that is fine")])).toBe(1572);
+    expect(statedLimit([say("under 300"), previews(refused, shown), say("yes")])).toBe(300);
+    expect(statedLimit([say("under 300"), previews(refused), say("find something cheaper")])).toBe(300);
+  });
 
   it("blocks a preview above it, even when the model forgets", async () => {
     const chat = await newChat();

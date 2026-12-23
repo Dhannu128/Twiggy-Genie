@@ -1,4 +1,5 @@
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
+import { isClearYes } from "./affirmation";
 
 const AMOUNT = String.raw`(?:₹|rs\.?|inr)?\s*(\d[\d,]*)`;
 // "under 30 minutes" is a time, and "under 100 each" is a price per dish.
@@ -12,13 +13,21 @@ const LIFTED = /\b(?:no limit|any price|(?:higher|bigger|more) budget|(?:price|b
 
 const toNumber = (text: string) => Number(text.replaceAll(",", ""));
 
+/** The total Genie could not show because it is above the limit, when that is how the reply ended. */
+function refusedTotal(reply: UIMessage | undefined): number | null {
+  const preview = reply?.role === "assistant" ? reply.parts.findLast((p) => isToolUIPart(p) && getToolName(p) === "preview_order") : undefined;
+  const answer = preview && "output" in preview ? JSON.stringify(preview.output) : "";
+  const total = answer.includes("OVER_MAX_TOTAL") && answer.match(/total is ₹([\d,]+)/)?.[1];
+  return total ? toNumber(total) : null;
+}
+
 /**
  * The most the user said they would pay for the current order, read from their own messages.
  * A model can forget "under 150" after a few turns. Code does not.
  */
 export function statedLimit(messages: UIMessage[]): number | null {
   let limit: number | null = null;
-  for (const message of messages) {
+  for (const [i, message] of messages.entries()) {
     if (message.role === "assistant") {
       const ordered = message.parts.some((p) => isToolUIPart(p) && getToolName(p) === "place_order" && p.state === "output-available"
         && (p.output as any)?.structuredContent?.status === "ORDER_PLACED");
@@ -31,6 +40,8 @@ export function statedLimit(messages: UIMessage[]): number | null {
     if (stated) limit = toNumber(stated);
     else if (LIFTED.test(text)) limit = null;
     else if (limit !== null && raised) limit = Math.max(limit, toNumber((raised[1] ?? raised[2])!));
+    // "₹572 is above your ₹300. Is that fine?" "Yes." The summary still needs its own yes before anything is ordered.
+    else if (limit !== null && isClearYes(text)) limit = Math.max(limit, refusedTotal(messages[i - 1]) ?? limit);
   }
   return limit;
 }
