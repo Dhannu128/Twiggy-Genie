@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { isClearYes } from "@/agent/affirmation";
 import { runGenie } from "@/agent/genie";
 import { chain } from "@/agent/model";
+import { tagsFor } from "@/components/DishRows";
 import { statedLimit } from "@/agent/spending-limit";
 import { AREAS } from "@/lib/domain/locations";
 import { createEvalUser, findUserByToken } from "@/lib/services/auth";
@@ -123,4 +124,12 @@ describe("backup models", () => {
     await vi.advanceTimersByTimeAsync(12_000);
     await outcome;
   });
+});
+
+it("tags name a single winner, and nobody on a tie", () => {
+  const dish = (id: string, price: number, eta_minutes: number, rating: number) =>
+    ({ id, name: id, price, eta_minutes, rating, veg_type: "veg" as const, spice_level: 0, allergens: [] });
+  const tags = tagsFor([dish("a", 100, 20, 4.5), dish("b", 200, 30, 4.5), dish("c", 300, 40, 4)]);
+  expect(Object.fromEntries(tags)).toEqual({ a: "cheapest, fastest" });
+  expect(tagsFor([dish("a", 100, 20, 4)]).size).toBe(0);
 });

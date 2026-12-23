@@ -5,12 +5,14 @@ import { ArrowUp, MapPin, Mic, ShieldCheck, Square } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Drawer } from "vaul";
+import { statedLimit } from "@/agent/spending-limit";
 import type { Diet } from "@/lib/domain/types";
 import type { Favourite } from "@/lib/services/favourites";
 import { api, rupees, type Cart } from "./api";
 import { Brand } from "./Brand";
 import { DishArt } from "./DishArt";
-import { Message } from "./Message";
+import type { CartChange } from "./DishRows";
+import { awaitsYes, Message } from "./Message";
 import { OrderPanel } from "./OrderPanel";
 import { STAGES, stageOf } from "./OrderTracker";
 import { DIET_LABEL } from "./ProfileFields";
@@ -79,11 +81,13 @@ export function Chat({ userId, name, address, diet, allergens, usual }: Props) {
     }
   }, [messages, status, voice]);
 
-  async function setQuantity(dishId: string, quantity: number) {
+  /** Dishes are added without the model, so it takes no wait. The server applies the same rules either way. */
+  const changeCart = async (change: CartChange) => setCart(await api<Cart>("/api/cart", "POST", { mode: "set", ...change }));
+
+  async function setQuantity(dish_id: string, quantity: number) {
     setCartBusy(true);
     setCartError("");
-    try { setCart(await api<Cart>("/api/cart", "POST", { dish_id: dishId, quantity, mode: "set" })); }
-    catch (e) { setCartError((e as Error).message); }
+    try { await changeCart({ dish_id, quantity }); } catch (e) { setCartError((e as Error).message); }
     setCartBusy(false);
   }
 
@@ -94,11 +98,18 @@ export function Chat({ userId, name, address, diet, allergens, usual }: Props) {
   ].slice(0, 3);
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
   const newest = orders[0] ?? null;
-  const show = (m: UIMessage, i: number) => <Message key={m.id} message={m} active={!busy && i === messages.length - 1} cart={cart} orders={orders} onSay={say} onCancel={cancel} />;
+  const limits = [DIET_LABEL[diet], ...allergens.map((a) => `no ${a}`)].join(", ");
+  const show = (m: UIMessage, i: number) => <Message key={m.id} message={m} active={!busy && i === messages.length - 1} busy={busy} cart={cart} orders={orders} limits={limits}
+    onSay={say} onCancel={cancel} onChange={changeCart} />;
+
+  // "Under 300" holds until the order is placed. Going above it takes the person's own words, so the button says them.
+  const limit = statedLimit(messages);
+  const overLimit = limit !== null && cart !== null && cart.total > limit;
 
   const panel = (
-    <OrderPanel cart={cart} order={newest} address={address} busy={cartBusy || busy} error={cartError} onQuantity={setQuantity} onFriendPick={refreshCart}
-      onCheckout={() => say("Show me the order summary")}
+    <OrderPanel cart={cart} order={newest} address={address} busy={cartBusy || busy} error={cartError} awaitingYes={!busy && awaitsYes(messages.at(-1), cart)} onQuantity={setQuantity} onFriendPick={refreshCart}
+      statedLimit={overLimit ? limit : null}
+      onCheckout={() => say(overLimit ? `₹${cart!.total} is fine. Show me the order summary` : "Show me the order summary")}
       onOrderAgain={(o) => say(`Order the same again: ${o.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")} from ${o.restaurant.name}`)} />
   );
 

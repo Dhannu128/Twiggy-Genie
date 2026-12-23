@@ -1,13 +1,17 @@
 "use client";
-import { Minus, Plus, X } from "lucide-react";
 import { rupees, type Cart, type TrackedOrder } from "./api";
 import { GroupShare } from "./GroupShare";
 import { STAGES, stageOf } from "./OrderTracker";
+import { Stepper } from "./Stepper";
 import { Thali } from "./Thali";
 import { VegMark } from "./VegMark";
 
 interface Props {
   cart: Cart | null; order: TrackedOrder | null; address: string; busy: boolean; error: string;
+  /** The summary in the chat shows this same order and waits for a yes. */
+  awaitingYes: boolean;
+  /** What the person said they would pay at most, when the total is above it. */
+  statedLimit: number | null;
   onQuantity: (dishId: string, quantity: number) => void; onCheckout: () => void; onFriendPick: () => void; onOrderAgain: (order: TrackedOrder) => void;
 }
 
@@ -25,7 +29,7 @@ export function OrderPanel(props: Props) {
   );
 }
 
-function Filling({ cart, order, address, busy, error, onQuantity, onCheckout, onFriendPick }: Props & { cart: Cart }) {
+function Filling({ cart, order, address, busy, error, awaitingYes, statedLimit, onQuantity, onCheckout, onFriendPick }: Props & { cart: Cart }) {
   return (
     <div className="panel">
       {order && order.status !== "DELIVERED" && order.status !== "CANCELLED" && <p className="also">Your {order.restaurant.name} order: {STAGES[stageOf(order)]![1].toLowerCase()}</p>}
@@ -36,22 +40,18 @@ function Filling({ cart, order, address, busy, error, onQuantity, onCheckout, on
           <li key={item.dish_id}>
             <VegMark type={item.veg_type} />
             <span>{item.name}</span>
-            <span className="stepper">
-              <button aria-label={item.quantity === 1 ? `Remove ${item.name}` : `One less ${item.name}`} disabled={busy} onClick={() => onQuantity(item.dish_id, item.quantity - 1)}>
-                {item.quantity === 1 ? <X /> : <Minus />}
-              </button>
-              <output aria-label="Quantity">{item.quantity}</output>
-              <button aria-label={`One more ${item.name}`} disabled={busy} onClick={() => onQuantity(item.dish_id, item.quantity + 1)}><Plus /></button>
-            </span>
+            <Stepper name={item.name} quantity={item.quantity} busy={busy} onQuantity={(quantity) => onQuantity(item.dish_id, quantity)} />
             <b>{rupees(item.line_total)}</b>
           </li>
         ))}
       </ul>
       <p className="total"><span>Total</span><b>{rupees(cart.total)}</b></p>
       <p>About {cart.eta_minutes} minutes to {address}</p>
-      {cart.over_budget && <p className="caution">This is above your usual {rupees(cart.budget)}.</p>}
+      {statedLimit !== null ? <p className="caution">This is above the {rupees(statedLimit)} you asked for.</p>
+        : cart.over_budget && <p className="caution">This is above your usual {rupees(cart.budget)}.</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={busy} onClick={onCheckout}>Review order</button>
+      {awaitingYes ? <p className="caution">Genie is waiting for your yes in the chat.</p>
+        : <button className="primary" disabled={busy} onClick={onCheckout}>{statedLimit === null ? "Review order" : `Review order for ${rupees(cart.total)}`}</button>}
       <GroupShare onPick={onFriendPick} />
     </div>
   );

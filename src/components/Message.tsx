@@ -1,9 +1,10 @@
 "use client";
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
-import { ChevronDown, Flame, ShieldCheck, Star } from "lucide-react";
+import { ChevronDown, ShieldCheck } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import Markdown from "react-markdown";
-import { rupees, type Cart, type Preview, type Search, type TrackedOrder } from "./api";
-import { DishArt } from "./DishArt";
+import { rupees, type Cart, type Menu, type Preview, type Search, type TrackedOrder } from "./api";
+import { DishRows, type CartChange, type OnChange } from "./DishRows";
 import { OrderTracker } from "./OrderTracker";
 import { VegMark } from "./VegMark";
 
@@ -59,26 +60,21 @@ function Trace({ parts }: { parts: ToolPart[] }) {
   );
 }
 
-export function Spice({ level }: { level: number }) {
-  if (level === 0) return <span>Not spicy</span>;
-  return <span className="spice" role="img" aria-label={`Spice ${level} of 5`}>{Array.from({ length: level }, (_, i) => <Flame key={i} aria-hidden="true" />)}</span>;
-}
+const SHOWN_AT_FIRST = 6;
 
-function DishCards({ search, onSay, active }: { search: Search; onSay: (text: string) => void; active: boolean }) {
-  const picks = search.restaurants.flatMap((r) => r.dishes.slice(0, 2).map((dish) => ({ dish, restaurant: r.name }))).slice(0, 6);
-  if (picks.length === 0) return null;
+/** The dishes of a search or a menu. Adding one goes straight to the cart, which checks every rule again. */
+function Dishes({ search, menu, cart, busy, onChange }: { search?: Search; menu?: Menu; cart: Cart | null; busy: boolean; onChange: OnChange }) {
+  const [all, setAll] = useState(false);
+  const dishes = menu
+    ? menu.dishes.filter((d) => d.allowed_for_you)
+    : search!.restaurants.flatMap((r) => r.dishes.slice(0, 2).map((d) => ({ ...d, restaurant: r.name }))).slice(0, SHOWN_AT_FIRST);
+  if (dishes.length === 0) return null;
+  const closed = menu && !(menu.restaurant.is_open && menu.restaurant.delivers_to_you);
   return (
-    <ul className="dishes">
-      {picks.map(({ dish, restaurant }) => (
-        <li key={dish.id}>
-          <DishArt name={dish.name} />
-          <h3><VegMark type={dish.veg_type} />{dish.name}</h3>
-          <p>{restaurant}</p>
-          <p className="facts"><span>{dish.eta_minutes} min</span><span><Star aria-label="Rated" />{dish.rating}</span><Spice level={dish.spice_level} /></p>
-          <button disabled={!active} onClick={() => onSay(`Add ${dish.name} (${dish.id}) from ${restaurant}`)}>Add for {rupees(dish.price)}</button>
-        </li>
-      ))}
-    </ul>
+    <>
+      <DishRows dishes={all ? dishes : dishes.slice(0, SHOWN_AT_FIRST)} cart={cart} busy={busy || closed} onChange={onChange} />
+      {dishes.length > SHOWN_AT_FIRST && !all && <button className="link" onClick={() => setAll(true)}>Show all {dishes.length} dishes</button>}
+    </>
   );
 }
 
@@ -90,8 +86,10 @@ function SafetyNote({ search }: { search: Search }) {
     allergen > 0 && `${allergen} with ${search.applied_rules.avoiding_allergens.map((a) => a.replace("_", " ")).join(" or ")}`,
     diet > 0 && `${diet} that ${diet === 1 ? "does" : "do"} not fit your diet`,
   ].filter(Boolean).join(", and ");
-  return <p className="safety"><ShieldCheck aria-hidden="true" />Genie left out {allergen + diet} {allergen + diet === 1 ? "dish" : "dishes"}: {reasons}.</p>;
+  return <Safe>Genie left out {allergen + diet} {allergen + diet === 1 ? "dish" : "dishes"}: {reasons}.</Safe>;
 }
+
+const Safe = ({ children }: { children: ReactNode }) => <p className="safety"><ShieldCheck aria-hidden="true" /><span>{children}</span></p>;
 
 /** The server refuses a yes to an old summary. This stops people from being offered one. */
 const sameOrder = (preview: Preview, cart: Cart | null) => {
@@ -99,7 +97,10 @@ const sameOrder = (preview: Preview, cart: Cart | null) => {
   return !cart || key(preview.items) === key(cart.items);
 };
 
-function Summary({ preview, cart, onSay, active }: { preview: Preview; cart: Cart | null; onSay: (text: string) => void; active: boolean }) {
+/** "8:45 pm" for a delivery that many minutes from now. */
+const clock = (minutes: number) => new Date(Date.now() + minutes * 60_000).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+
+function Summary({ preview, cart, limits, onSay, active }: { preview: Preview; cart: Cart | null; limits: string; onSay: (text: string) => void; active: boolean }) {
   return (
     <section className="summary" aria-label="Order summary">
       <h3>{preview.restaurant!.name}</h3>
@@ -107,7 +108,9 @@ function Summary({ preview, cart, onSay, active }: { preview: Preview; cart: Car
         {preview.items.map((i) => <li key={i.dish_id}><VegMark type={i.veg_type} /><span>{i.quantity} × {i.name}</span><b>{rupees(i.line_total)}</b></li>)}
       </ul>
       <p className="total"><span>Total to pay</span><b>{rupees(preview.total)}</b></p>
-      <p>About {preview.eta_minutes} minutes to {preview.delivery_address}</p>
+      <p>That is all you pay. There is no delivery or service fee.</p>
+      <p>{active ? `Arrives by about ${clock(preview.eta_minutes!)}` : `About ${preview.eta_minutes} minutes`}, at {preview.delivery_address}</p>
+      <Safe>Every dish checked: {limits}</Safe>
       {preview.needs_second_confirmation && <p className="caution">This is above ₹2,000, so Genie will ask you once more before ordering.</p>}
       {active && (sameOrder(preview, cart) ? <Yes total={preview.total} onSay={onSay} /> : (
         <><p className="caution">Your thali has changed since this summary.</p><p className="actions"><button className="primary" onClick={() => onSay("Show me the order summary")}>Review order</button></p></>
@@ -128,25 +131,46 @@ const NextAsks = ({ asks, onSay }: { asks: string[]; onSay: (text: string) => vo
   <ul className="asks" aria-label="Suggested replies">{asks.map((a) => <li key={a}><button onClick={() => onSay(a)}>{a}</button></li>)}</ul>
 );
 
-interface Props { message: UIMessage; active: boolean; cart: Cart | null; orders: TrackedOrder[]; onSay: (text: string) => void; onCancel: (id: string) => Promise<void> }
-
-export function Message({ message, active, cart, orders, onSay, onCancel }: Props) {
+/** The parts of a reply that the app draws itself, from the newest successful call of each tool. */
+function results(message: UIMessage) {
   const tools = message.parts.filter(isToolUIPart) as ToolPart[];
+  const good = tools.filter((t) => outputOf(t) && !outputOf(t)!.isError);
+  const latest = (name: string) => good.findLast((t) => getToolName(t) === name);
+  const data = (part?: ToolPart) => part && outputOf(part)!.structuredContent;
+  const placed = data(latest("place_order"));
+  const preview = placed ? undefined : data(latest("preview_order")) as Preview | undefined;
+  const changed = preview || tools.some((t) => getToolName(t) === "add_to_cart");
+  const found = changed ? undefined : good.findLast((t) => ["search_restaurants", "get_menu"].includes(getToolName(t)));
+  return { tools, placed, preview, found, tracked: data(latest("track_order") ?? latest("cancel_order")) as TrackedOrder | undefined, data };
+}
+
+/** True while Genie waits for a yes to the order that is on the thali right now. */
+export function awaitsYes(message: UIMessage | undefined, cart: Cart | null) {
+  const preview = message?.role === "assistant" ? results(message).preview : undefined;
+  return preview !== undefined && sameOrder(preview, cart);
+}
+
+interface Props {
+  message: UIMessage; active: boolean; busy: boolean; cart: Cart | null; orders: TrackedOrder[]; limits: string;
+  onSay: (text: string) => void; onCancel: (id: string) => Promise<void>; onChange: (change: CartChange & { avoid_allergens?: string[]; diet?: string }) => Promise<void>;
+}
+
+export function Message({ message, active, busy, cart, orders, limits, onSay, onCancel, onChange }: Props) {
   const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
-  // The dish id is for the agent. People only need the name.
-  if (message.role === "user") return <p className="mine">{text.replace(/ \(D\d{4}\)/, "")}</p>;
+  if (message.role === "user") return <p className="mine">{text}</p>;
 
-  const latest = (name: string) => tools.filter((t) => getToolName(t) === name).map(outputOf).findLast((o) => o && !o.isError)?.structuredContent;
-  const preview = latest("preview_order") as Preview | undefined;
-  const placed = latest("place_order");
+  const { tools, placed, preview, found, tracked, data } = results(message);
   const secondAsk = placed?.status === "SECOND_CONFIRMATION_REQUIRED";
-  const order = placed?.status === "ORDER_PLACED" ? orders.find((o) => o.order_id === placed.order.order_id) ?? (placed.order as TrackedOrder) : undefined;
-  const lastSearch = latest("search_restaurants") as Search | undefined;
-  const cartChanged = tools.some((t) => getToolName(t) === "add_to_cart");
-  const search = cartChanged || preview ? undefined : lastSearch;
+  const seen: TrackedOrder | undefined = placed ? placed.order : tracked;
+  const order = seen && (orders.find((o) => o.order_id === seen.order_id) ?? seen);
+  const search = found && getToolName(found) === "search_restaurants" ? data(found) as Search : undefined;
+  const menu = found && !search ? data(found) as Menu : undefined;
+  const unsafe = menu?.dishes.filter((d) => !d.allowed_for_you).length ?? 0;
+  // Limits stated in chat ("no dairy today") stay with a dish that is added by a tap.
+  const { avoid_allergens, diet } = (found?.input ?? {}) as { avoid_allergens?: string[]; diet?: string };
 
-  const asks = order ? ["Where is my order?", "Find me something sweet too"]
-    : preview && !placed ? preview.items.length === 1 ? ["Make it two", "Swap it for something milder"] : ["Add something sweet"]
+  const asks = order ? ["Find me something sweet too"]
+    : preview ? preview.items.length === 1 ? ["Make it two", "Swap it for something milder"] : ["Add something sweet"]
     : search?.restaurants.length ? ["Something cheaper", "Something milder", "What arrives fastest?"] : [];
 
   return (
@@ -154,8 +178,9 @@ export function Message({ message, active, cart, orders, onSay, onCancel }: Prop
       {tools.length > 0 && <Trace parts={tools} />}
       {text && <div className="prose"><Markdown disallowedElements={["img", "a"]} unwrapDisallowed>{text}</Markdown></div>}
       {search && <SafetyNote search={search} />}
-      {search && <DishCards search={search} active={active} onSay={onSay} />}
-      {preview && !placed && <Summary preview={preview} cart={cart} active={active} onSay={onSay} />}
+      {unsafe > 0 && <Safe>Genie left out {unsafe} {unsafe === 1 ? "dish that does" : "dishes that do"} not suit you.</Safe>}
+      {found && <Dishes search={search} menu={menu} cart={cart} busy={busy} onChange={(change) => onChange({ ...change, avoid_allergens, diet })} />}
+      {preview && <Summary preview={preview} cart={cart} limits={limits} active={active} onSay={onSay} />}
       {secondAsk && active && <Yes total={placed.total} onSay={onSay} />}
       {order && <OrderTracker order={order} onCancel={onCancel} />}
       {active && asks.length > 0 && <NextAsks asks={asks} onSay={onSay} />}
