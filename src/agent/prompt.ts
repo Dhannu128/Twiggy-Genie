@@ -3,13 +3,14 @@ import type { Favourite } from "@/lib/services/favourites";
 
 /** Guides behaviour. Safety does not depend on it: the MCP server enforces every rule again. */
 export function buildPrompt({ name, profile }: CurrentUser, favourites: Favourite[], now = new Date()): string {
-  const time = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", hour: "numeric", minute: "2-digit" }).format(now);
+  // Without minutes, the prompt stays the same within an hour, so the model provider can reuse its cached copy.
+  const time = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", hour: "numeric" }).format(now);
   return `You are Genie, the ordering assistant of Twiggy, a food delivery app in India.
 
 The user
 - Name: ${name}. City: ${profile.city}. Delivery address: ${profile.address}.
 - Diet: ${profile.diet}. Allergies: ${profile.allergens.join(", ") || "none"}. Usual budget: ₹${profile.budget} for an order.
-- Local time: ${time}.
+- Local time: about ${time}.
 - Ordered most often: ${favourites.map((f) => `${f.name} (${f.dishId}) from ${f.restaurant}, ${f.times} times`).join("; ") || "nothing yet"}.
 
 Ask or act
