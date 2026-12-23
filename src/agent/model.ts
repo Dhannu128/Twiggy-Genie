@@ -39,12 +39,12 @@ function withFallback(model: Model, next: Model): Model {
     model,
     middleware: {
       specificationVersion: "v4",
-      wrapStream: async ({ params }) => {
+      wrapStream: async ({ params, doStream }) => {
         try {
-          return await startInTime(params, (p) => model.doStream(p));
+          return await doStream();
         } catch (error) {
           if (params.abortSignal?.aborted) throw error; // The user left. Do not start another model.
-          warn(model, error);
+          console.warn(`${model.modelId} failed, trying the next model:`, error instanceof Error ? error.message : error);
           return next.doStream(params);
         }
       },
@@ -52,17 +52,14 @@ function withFallback(model: Model, next: Model): Model {
   });
 }
 
-const warn = (model: Model, error: unknown) =>
-  console.warn(`${model.modelId} failed, trying the next model:`, error instanceof Error ? error.message : error);
-
-/** Reports which model answered, because the caller sees only the chain. */
-function reporting(model: Model, onAnswer: (modelId: string) => void): Model {
+/** Makes a model start in time, and reports when it answered, because the caller sees only the chain. */
+function watched(model: Model, onAnswer: (modelId: string) => void): Model {
   return wrapLanguageModel({
     model,
     middleware: {
       specificationVersion: "v4",
-      wrapStream: async ({ doStream }) => {
-        const answer = await doStream();
+      wrapStream: async ({ params }) => {
+        const answer = await startInTime(params, (p) => model.doStream(p));
         onAnswer(model.modelId);
         return answer;
       },
@@ -70,9 +67,14 @@ function reporting(model: Model, onAnswer: (modelId: string) => void): Model {
   });
 }
 
-/** The first configured model, backed by the others. Null when no key is set. */
-export function getModel(onAnswer: (modelId: string) => void = () => {}): Model | null {
-  const models = configuredModels().map((model) => reporting(model, onAnswer));
-  return models.length === 0 ? null : models.reduceRight((next, model) => withFallback(model, next));
+/** The first model, backed by the others. */
+export function chain(models: Model[], onAnswer: (modelId: string) => void = () => {}): Model {
+  return models.map((model) => watched(model, onAnswer)).reduceRight((next, model) => withFallback(model, next));
+}
+
+/** The configured models as one. Null when no key is set. */
+export function getModel(onAnswer?: (modelId: string) => void): Model | null {
+  const models = configuredModels();
+  return models.length === 0 ? null : chain(models, onAnswer);
 }
 export type { Model };

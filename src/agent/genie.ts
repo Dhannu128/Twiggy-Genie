@@ -8,6 +8,8 @@ import type { Model } from "./model";
 import { buildPrompt } from "./prompt";
 
 const MAX_STEPS = 10;
+/** A stalled model must not keep the user waiting. The host would cut the request after 60 seconds anyway. */
+const TIME_LIMITS = { totalMs: 50_000, chunkMs: 15_000 };
 
 /**
  * Genie is an ordinary MCP client: same endpoint, same bearer auth, same tools as Claude or Cursor.
@@ -78,8 +80,10 @@ export async function runGenie(input: {
       stopWhen: isStepCount(MAX_STEPS),
       temperature: 0.2,
       maxRetries: 1,
+      timeout: TIME_LIMITS,
       abortSignal: input.abortSignal,
       onFinish: () => client.close(),
+      onAbort: () => client.close(),
       onError: ({ error }) => { console.error("Genie failed", error); void client.close(); },
     });
   } catch (error) {

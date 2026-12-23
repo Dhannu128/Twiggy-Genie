@@ -1,4 +1,6 @@
-import { convertToModelMessages, createUIMessageStreamResponse, toUIMessageStream, type UIMessage } from "ai";
+import {
+  convertToModelMessages, createUIMessageStreamResponse, toUIMessageStream, type TextStreamPart, type ToolSet, type UIMessage,
+} from "ai";
 import { z } from "zod";
 import { runGenie } from "@/agent/genie";
 import { getModel } from "@/agent/model";
@@ -42,11 +44,18 @@ export const POST = route(async (request) => {
     user, token, model, lastUserMessage, limit: statedLimit(everything), abortSignal: request.signal,
     messages: await convertToModelMessages(history, { ignoreIncompleteToolCalls: true }),
   });
+  // A time limit ends the stream like a click on Stop does. Nobody clicked, so the user gets the error text below.
+  const timeoutToError = new TransformStream<TextStreamPart<ToolSet>, TextStreamPart<ToolSet>>({
+    transform: (part, out) => out.enqueue(part.type === "abort" && !request.signal.aborted ? { type: "error", error: part.reason } : part),
+  });
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({
-      stream: result.stream,
+      stream: result.stream.pipeThrough(timeoutToError),
       messageMetadata: ({ part }) => part.type === "finish"
-        ? { models: [...answeredBy], inputTokens: part.totalUsage.inputTokens, outputTokens: part.totalUsage.outputTokens } : undefined,
+        ? {
+            models: [...answeredBy], inputTokens: part.totalUsage.inputTokens ?? 0, outputTokens: part.totalUsage.outputTokens ?? 0,
+            cachedTokens: part.totalUsage.inputTokenDetails?.cacheReadTokens ?? 0,
+          } : undefined,
       onError: () => "Genie could not answer just now. Your cart is safe. Try again in a moment.",
     }),
   });

@@ -1,8 +1,9 @@
-import { simulateReadableStream } from "ai";
+import { simulateReadableStream, streamText } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { isClearYes } from "@/agent/affirmation";
 import { runGenie } from "@/agent/genie";
+import { chain } from "@/agent/model";
 import { statedLimit } from "@/agent/spending-limit";
 import { AREAS } from "@/lib/domain/locations";
 import { createEvalUser, findUserByToken } from "@/lib/services/auth";
@@ -93,5 +94,33 @@ describe("a spending limit stated in chat", () => {
     await chat.say("the best option", [add, preview, "..."], 1);
     await chat.say("yes", [{ tool: "place_order", args: () => ({ confirmation_id: "cnf_none" }) }, "..."], 1);
     expect(await chat.orders()).toHaveLength(0);
+  });
+});
+
+describe("backup models", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const answer = async (models: MockLanguageModelV4[], used: string[] = []) =>
+    streamText({ model: chain(models, (id) => used.push(id)), prompt: "hi", maxRetries: 0, onError: () => {} }).text;
+  const failing = () => new MockLanguageModelV4({ modelId: "failing", doStream: async () => { throw new Error("out of quota"); } });
+  /** Accepts the request and never answers, until it is told to stop. */
+  const hanging = () => new MockLanguageModelV4({
+    modelId: "hanging", doStream: ({ abortSignal }) => new Promise((_, reject) => { abortSignal!.addEventListener("abort", () => reject(abortSignal!.reason)); }),
+  });
+
+  it("answer when the first model fails or does not start in time", async () => {
+    const used: string[] = [];
+    expect(await answer([failing(), scripted(["Hello"])], used)).toBe("Hello");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const late = answer([hanging(), scripted(["Hello again"])], used);
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(await late).toBe("Hello again");
+    expect(used).not.toContain("hanging");
+  });
+
+  it("do not leave the user waiting when the last one hangs too", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const outcome = expect(answer([failing(), hanging()])).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(12_000);
+    await outcome;
   });
 });
