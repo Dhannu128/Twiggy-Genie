@@ -119,12 +119,12 @@ export const confirmations = pgTable("confirmations", {
   createdAt: createdAt(),
 }, (t) => [index("confirmations_user_idx").on(t.userId, t.createdAt)]);
 
-/** One row per message to Genie, used for rate limiting. */
-export const chatTurns = pgTable("chat_turns", {
+/** One row per counted event, such as a message to Genie or a wrong password. Used for rate limits. */
+export const rateEvents = pgTable("rate_events", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  key: text("key").notNull(),
   createdAt: createdAt(),
-}, (t) => [index("chat_turns_user_idx").on(t.userId, t.createdAt)]);
+}, (t) => [index("rate_events_key_idx").on(t.key, t.createdAt)]);
 
 /** Lets friends without an account add to one user's cart. Whoever has the code can use it until it expires. */
 export const groupLinks = pgTable("group_links", {

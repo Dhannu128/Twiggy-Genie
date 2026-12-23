@@ -22,6 +22,13 @@
       "when": 1798010457707,
       "tag": "0002_group_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798024690493,
+      "tag": "0003_rate_events",
+      "breakpoints": true
     }
   ]
 }

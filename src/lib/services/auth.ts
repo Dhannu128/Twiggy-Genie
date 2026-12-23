@@ -4,6 +4,7 @@ import { and, eq, gt } from "drizzle-orm";
 import { getDb, type Tx } from "@/db";
 import { accessTokens, profiles, users, type Profile } from "@/db/schema";
 import { CommerceError } from "@/lib/errors";
+import { assertUnderLimit, recordEvent } from "./rate-limit";
 
 const scrypt = promisify(scryptCallback) as (password: string, salt: Buffer, length: number) => Promise<Buffer>;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -54,10 +55,13 @@ export async function signUp(input: { email: string; name: string; password: str
 const decoyHash = hashPassword(randomBytes(16).toString("hex"));
 
 export async function logIn(email: string, password: string): Promise<string> {
+  const attempts = `login:${email.toLowerCase()}`;
+  await assertUnderLimit({ key: attempts, max: 10, minutes: 15, message: "Too many wrong passwords for this email. Try again in 15 minutes." });
   const db = await getDb();
   const [user] = await db.select().from(users).where(eq(users.email, email.toLowerCase()));
   const matches = await verifyPassword(password, user?.passwordHash ?? (await decoyHash));
   if (!user?.passwordHash || !matches) {
+    await recordEvent(attempts);
     throw new CommerceError("UNAUTHENTICATED", "Email or password is incorrect.");
   }
   return createToken(user.id, "session");

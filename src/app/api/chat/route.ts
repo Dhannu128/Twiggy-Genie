@@ -5,7 +5,7 @@ import { getModel } from "@/agent/model";
 import { statedLimit } from "@/agent/spending-limit";
 import { CommerceError } from "@/lib/errors";
 import { readBody, readSessionToken, requireUser, route } from "@/lib/http";
-import { claimChatTurn } from "@/lib/services/chat-limit";
+import { claimChatTurn } from "@/lib/services/rate-limit";
 
 export const maxDuration = 60;
 
