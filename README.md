@@ -90,4 +90,5 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the data model and the tr
 | 1 to 3: database, API, MCP server | Claude Code wrote the code and tests |
 | 4: Genie and the screens | Claude Code wrote the code and checked it in a browser with a scripted model |
 | 5: evals and group orders | Claude Code wrote the eval script, ran it, fixed what it showed, and built group orders |
+| Redesign | Claude Code reviewed the first screens, read published UX studies, wrote the design plan, drew the 46 dishes in code and rebuilt the screens |
 | Documents | Claude Code drafted this file and ARCHITECTURE.md |

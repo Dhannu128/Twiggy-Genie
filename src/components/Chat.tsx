@@ -140,7 +140,7 @@ export function Chat({ userId, name, address, diet, allergens, usual }: Props) {
         <form className="composer" onSubmit={submit}>
           {voice.error && <p className="error" role="alert">{voice.error}</p>}
           <div className="box">
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} aria-label="Message to Genie" placeholder={voice.listening ? "Listening" : "What would you like to eat?"} autoFocus />
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} aria-label="Message to Genie" placeholder={voice.listening ? "Listening" : "What sounds good?"} autoFocus />
             {voice.supported && (
               <>
                 <select aria-label="Voice language" value={language} onChange={(e) => setLanguage(e.target.value as VoiceLanguage)}><option value="en-IN">EN</option><option value="hi-IN">हिं</option></select>

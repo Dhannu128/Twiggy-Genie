@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart LR
-  B[Browser<br/>chat, cart ticket, tracker] -->|session cookie| R[REST routes<br/>src/app/api]
+  B[Browser<br/>chat, thali, tracker] -->|session cookie| R[REST routes<br/>src/app/api]
   B -->|POST /api/chat, streamed| G[Genie agent<br/>src/agent]
   B -->|order events, SSE| R
   X[Claude, Cursor, MCP Inspector] -->|bearer token| M[MCP server, /mcp<br/>src/mcp]
@@ -112,7 +112,9 @@ Free Gemini quotas are counted per model, 15 requests a minute when we tested. `
 | One app, not three services | One deployment, and one copy of each rule | The parts cannot scale separately |
 | Order status calculated from the time since it was placed | Needs no background worker and survives restarts | Real kitchens would need stored status events |
 | Stateless MCP server | Any server instance can answer any request | The user is looked up on every call |
-| Live tracking over SSE | Updates flow one way, and browsers reconnect by themselves | Each open tracker holds a connection |
+| Live tracking over SSE | Updates flow one way, and browsers reconnect by themselves | Each moving order holds a connection |
+| Dishes drawn in code (`DishArt.tsx`) | The dataset has no photos, and stock photos would show food the restaurants do not sell | A new dish gets a plain curry bowl until someone adds its colours |
+| Plain CSS, with `lucide-react` icons and the `vaul` bottom sheet | Small and easy to read. The two libraries cover what is slow to get right by hand | No ready-made component set |
 | Embedded Postgres when `DATABASE_URL` is empty | A reviewer can run the app with no setup | Two drivers, so the tests are run on both |
 | Patterns read a spending limit from chat | Works the same way every time | An unusual phrasing is missed, and then only the prompt protects it |
 | Pattern filter for injected text | Fast and predictable | New wording can get past it, so it is only the outer layer |
