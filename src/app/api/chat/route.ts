@@ -2,8 +2,9 @@ import {
   convertToModelMessages, createUIMessageStreamResponse, toUIMessageStream, type TextStreamPart, type ToolSet, type UIMessage,
 } from "ai";
 import { z } from "zod";
-import { pressedInput } from "@/agent/buttons";
-import { runButton, runGenie } from "@/agent/genie";
+import { isClearYes } from "@/agent/affirmation";
+import { directInput, STOPPED, waitingId } from "@/agent/direct";
+import { runDirectly, runGenie } from "@/agent/genie";
 import { getModel } from "@/agent/model";
 import { statedLimit } from "@/agent/spending-limit";
 import { statedRules } from "@/agent/stated-rules";
@@ -20,7 +21,8 @@ const MAX_MESSAGE_LENGTH = 1000;
 // depends on it: identity, limits and confirmation ids are all checked on the server.
 const body = z.object({
   messages: z.array(z.looseObject({ id: z.string(), role: z.enum(["user", "assistant"]), parts: z.array(z.looseObject({ type: z.string() })) })).min(1).max(200),
-  pressed: pressedInput.optional(),
+  /** Set by the two buttons that always mean the same thing. */
+  pressed: directInput.optional(),
 });
 
 export const POST = route(async (request) => {
@@ -39,9 +41,10 @@ export const POST = route(async (request) => {
   while (history[0]!.role !== "user") history.shift();
 
   const said = { token, lastUserMessage, limit: statedLimit(everything), stated: statedRules(everything) };
-  if (pressed) {
+  const step = pressed ?? (isClearYes(lastUserMessage) && waitingId(history) ? "place" : null);
+  if (step) {
     await claimChatTurn(user.id);
-    return createUIMessageStreamResponse({ stream: await runButton(pressed, history, said) });
+    return createUIMessageStreamResponse({ stream: await runDirectly(step, history, said) });
   }
 
   // Read by the eval script. A backup model may answer any step.
@@ -66,7 +69,7 @@ export const POST = route(async (request) => {
             models: [...answeredBy], inputTokens: part.totalUsage.inputTokens ?? 0, outputTokens: part.totalUsage.outputTokens ?? 0,
             cachedTokens: part.totalUsage.inputTokenDetails?.cacheReadTokens ?? 0,
           } : undefined,
-      onError: () => "Genie stopped before it could finish. Your thali and your orders show what really happened. Try again in a moment.",
+      onError: () => STOPPED,
     }),
   });
 });

@@ -6,7 +6,7 @@ import { dietInput } from "@/lib/services/profile-input";
 import { getWeather } from "@/lib/services/weather";
 import { handleMcp } from "@/mcp/handler";
 import { isClearYes } from "./affirmation";
-import { answerButton, type Pressed } from "./buttons";
+import { answerDirectly, type Direct } from "./direct";
 import type { Model } from "./model";
 import { buildPrompt } from "./prompt";
 import type { StatedRules } from "./stated-rules";
@@ -108,9 +108,9 @@ async function guardedTools({ token, lastUserMessage, limit, stated }: Said) {
   }
 }
 
-export async function runButton(pressed: Pressed, history: UIMessage[], said: Said) {
+export async function runDirectly(step: Direct, history: UIMessage[], said: Said) {
   const { client, tools } = await guardedTools(said);
-  return answerButton(pressed, history, tools, () => client.close());
+  return answerDirectly(step, history, said.lastUserMessage, tools, () => client.close());
 }
 
 export async function runGenie(input: Said & { user: CurrentUser; model: Model; messages: ModelMessage[]; abortSignal?: AbortSignal }) {

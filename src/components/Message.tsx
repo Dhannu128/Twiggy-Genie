@@ -3,14 +3,14 @@ import { getToolName, isToolUIPart, type UIMessage } from "ai";
 import { ChevronDown, ShieldCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import Markdown from "react-markdown";
-import type { Pressed } from "@/agent/buttons";
+import type { Direct } from "@/agent/direct";
 import { rupees, type Cart, type Menu, type Preview, type Search, type TrackedOrder } from "./api";
 import { DishRows, type CartChange, type OnChange } from "./DishRows";
 import { OrderTracker } from "./OrderTracker";
 import { VegMark } from "./VegMark";
 
 /** What a tap says in the chat. Buttons with one fixed meaning also name it, and then no model is needed. */
-export type Say = (text: string, pressed?: Pressed) => void;
+export type Say = (text: string, pressed?: Direct) => void;
 
 type ToolPart = Extract<UIMessage["parts"][number], { toolCallId: string }>;
 interface McpOutput { isError?: boolean; structuredContent?: any; content?: { text?: string }[] }

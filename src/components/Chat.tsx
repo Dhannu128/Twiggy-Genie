@@ -5,7 +5,7 @@ import { ArrowUp, ChevronUp, CircleUser, MapPin, Mic, ShieldCheck, Square, Squar
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Drawer } from "vaul";
-import type { Pressed } from "@/agent/buttons";
+import type { Direct } from "@/agent/direct";
 import { statedLimit } from "@/agent/spending-limit";
 import type { Diet } from "@/lib/domain/types";
 import type { Favourite } from "@/lib/services/favourites";
@@ -44,7 +44,7 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
   const spokenAloud = useRef(false);
   const busy = status === "submitted" || status === "streaming";
 
-  const say = useCallback((text: string, pressed?: Pressed) => {
+  const say = useCallback((text: string, pressed?: Direct) => {
     if (!text.trim() || busy) return;
     setSheetOpen(false);
     setDraft("");

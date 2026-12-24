@@ -3,8 +3,8 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { isClearYes } from "@/agent/affirmation";
-import type { Pressed } from "@/agent/buttons";
-import { runButton, runGenie } from "@/agent/genie";
+import { waitingId, type Direct } from "@/agent/direct";
+import { runDirectly, runGenie } from "@/agent/genie";
 import { chain } from "@/agent/model";
 import { tagsFor } from "@/components/DishRows";
 import { statedLimit } from "@/agent/spending-limit";
@@ -59,16 +59,16 @@ async function newChat() {
   };
 }
 
-describe("buttons that need no model", () => {
+describe("steps that need no model", () => {
   async function pressing() {
     const { user, token } = await newUser();
     const history: UIMessage[] = [];
     return {
       add: (dish: string, quantity: number) => addToCart(user.id, user.profile, { dishId: dish, quantity, startNewCart: false, mode: "add" }),
       orders: () => listOrders(user.id),
-      press: async (pressed: Pressed, text: string, limit: number | null = null) => {
+      press: async (pressed: Direct, text: string, limit: number | null = null) => {
         history.push({ id: crypto.randomUUID(), role: "user", parts: [{ type: "text", text }] });
-        const stream = await runButton(pressed, [...history], { token, lastUserMessage: text, limit });
+        const stream = await runDirectly(pressed, [...history], { token, lastUserMessage: text, limit });
         let reply: UIMessage | undefined;
         for await (const message of readUIMessageStream({ stream })) reply = message;
         history.push(reply!);
@@ -101,6 +101,24 @@ describe("buttons that need no model", () => {
     await tap.add("D0001", 2);
     await tap.press("place", "Yes, place the order");
     expect(await tap.orders()).toHaveLength(0);
+  });
+
+  it("asks twice above ₹2,000 and answers a yes in its own language", async () => {
+    const tap = await pressing();
+    await tap.add("D0001", 9);
+    await tap.press("review", "Show me the order summary");
+    expect(await tap.press("place", "haan kar do")).toMatch(/nahi hua.*₹3,087/);
+    expect(await tap.orders()).toHaveLength(0);
+    expect(await tap.press("place", "हाँ")).toMatch(/हो गया/);
+    expect(await tap.orders()).toHaveLength(1);
+  });
+
+  it("only takes a yes that answers a summary", () => {
+    const reply = (...names: string[]) => [{ id: "1", role: "assistant", parts: names.map((toolName, i) => (
+      { type: "dynamic-tool", toolName, toolCallId: `${i}`, state: "output-available", input: {}, output: { structuredContent: toolName === "preview_order" ? { confirmation_id: "cnf_1" } : {} } })) }] as UIMessage[];
+    expect(waitingId(reply("add_to_cart", "preview_order"))).toBe("cnf_1");
+    expect(waitingId(reply("preview_order", "search_restaurants"))).toBeNull();
+    expect(waitingId([])).toBeNull();
   });
 
   it("keeps a limit that was said in the chat", async () => {
