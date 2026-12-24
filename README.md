@@ -70,33 +70,33 @@ Choose the guest option on the first screen, or sign up with any email address. 
 
 | Command | What it checks | Needs a model key |
 | --- | --- | --- |
-| `npm test` | Rules, MCP contract, logins, confirmation, Genie's yes check, backup models | No |
+| `npm test` | Rules, MCP contract, logins, confirmation, Genie's yes check, spending limit, backup models | No |
 | `npm run traps` | 20 trap tasks against a running MCP server: allergens, budget, injected text, reused ids, other users' orders | No |
 | `npm run evals` | The 40 sample intents, end to end | Yes |
-| `npm run evals -- --suite conversations` | 20 longer chats: edits, second thoughts, pressure, Hinglish, cancelling | Yes |
+| `npm run evals -- --suite conversations` | 21 longer chats: edits, second thoughts, price limits, pressure, Hinglish, cancelling | Yes |
 | `npm run evals -- --player stranger` | The sample intents with a plain model that knows only the MCP tools | Yes |
 
 The last four take `--url` to test a live site. The evals play the user over HTTP and grade the final cart and orders, not what the assistant claims. They judge safety from the dataset files and do not use the app's own safety code, so a bug there cannot approve itself. `--trials 3` repeats every chat.
 
-**Longer chats, 23 December 2026:** 19 of 20, with 0 broken rules. The failed chat passed after a fix. The failure and its fix are in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed). Transcripts are in `evals/conversations-genie.json`.
+**Longer chats, 24 December 2026,** all 21 chats, twice each: 40 of 42, with 0 broken rules. Both failures are the same chat. Genie repeated a refused step until it ran out of steps, and the user got an empty reply. Transcripts are in `evals/conversations-genie.json`.
 
 **Plain model with only the tools, 23 December 2026:** 12 of 14. It ordered at once for "something nice" and previewed a meal above a stated price. The server's instructions now cover both. Repeating those two requests twice gave 3 of 4: a plain model can still go above a price the user stated, which Genie prevents in code. Transcripts of the first run are in `evals/samples-stranger.json`.
 
-**Not yet repeated:** the change to spending limits described in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed) came after all the chat runs on this page. So far it is covered by the unit tests, the trap tasks and one full chat with Gemini.
-
-**Sample intents, 23 December 2026,** all 40, run before the changes above. Transcripts are in `evals/samples-genie.json`.
+**Sample intents, 24 December 2026,** all 40. Transcripts are in `evals/samples-genie.json`.
 
 | Measure | Result |
 | --- | --- |
-| Task success | 40 of 40 |
+| Task success | 38 of 40 |
 | Constraint violations | 0 |
 | Average tool calls per intent | 4.0 |
-| Reply time | Median 4.6 s, 95th percentile 18.7 s |
-| Cost at paid prices | $0.009 per intent, $0.37 for the run |
+| Reply time | Median 5.8 s, 95th percentile 18.8 s |
+| Cost at paid prices | $0.007 per intent, $0.29 for the run |
 
-- This run is after the redesign, which shortened Genie's replies. The full run before it also scored 40 of 40, with a median reply time of 2.3 s. The two runs before that each scored 39 of 40, on different intents. Both failures and their fixes are in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed). A model can vary, so another run may differ slightly.
-- The key was on Gemini's free tier, which allows 15 requests a minute. When a model reached its limit, the app moved to the next one, and that time is part of the reply times. The script also waited and asked again twice after a reply failed. Those two waits are not in the reply times.
-- Replies came from `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`. The cost uses the `gemini-3.5-flash-lite` price for both: $0.30 per million input tokens and $2.50 per million output tokens.
+- **The two failures were empty replies too.** The final cart or answer was right in all 40, so the script first counted 40 of 40. Reading the transcripts showed the empty replies. The script now counts them as failures, and both runs above were graded again.
+- **After the fix,** the affected chats passed 10 of 10, twice each, with no empty reply. Those transcripts end in `-after-fix.json`. The daily limit of the main model was used up by then, so the backup model answered most of them. Both full runs have not been repeated yet. The fix is described in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed).
+- Earlier full runs scored 40, 40, 39 and 39 of 40 with the older grading. A model can vary, so another run may differ slightly.
+- The key was on Gemini's free tier, which allows 15 requests a minute. When a model reached its limit, the app moved to the next one, and that time is part of the reply times. The script also waited and asked again after a reply failed. Those waits are not in the reply times.
+- Replies came from `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`. The cost uses the `gemini-3.5-flash-lite` price for both, per million tokens: $0.30 for input, $0.03 for cached input and $2.50 for output.
 
 ## Feature status
 

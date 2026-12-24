@@ -122,6 +122,8 @@ Free Gemini quotas are counted per model, 15 requests a minute when we tested. `
 
 **The limit was then too strict.** Someone asked for food under ₹300, added a dish and said "make it two". Genie quietly put it back to one to stay under ₹300, and "yes, that is fine" did not lift the limit. Genie now keeps what the user asked for, says the new total and asks. A clear yes accepts that total.
 
+**Empty replies, found by reading.** Every chat of a run had the right cart, so the script passed them all. The transcripts showed four replies without a word. Genie had repeated a refused preview, or tried one search after another, until its steps ran out. `src/agent/genie.ts` now takes the tools away for the last step, and as soon as the same refusal comes twice in a row, so the model has to answer. The script counts an empty reply as a failure.
+
 **A reply that took five minutes.** The same run waited that long for the last backup model, which was the only one without a time limit. Every model now has one.
 
 **What a plain model showed.** Without Genie's prompt, a model ordered at once for "something nice", and previewed a ₹399 meal after "a dessert under 150". The server's own instructions now cover both. The limit remains the client's job there, because the server never sees the chat.

@@ -34,10 +34,14 @@ const add: Step = { tool: "add_to_cart", args: () => ({ dish_id: "D0001", quanti
 const preview: Step = { tool: "preview_order", args: () => ({}) };
 const place: Step = { tool: "place_order", args: latestId };
 
-async function newChat() {
+async function newUser() {
   const area = AREAS.Bengaluru[0];
   const token = await createEvalUser({ diet: "nonveg", allergens: [], city: "Bengaluru", address: "Test", lat: area.lat, lng: area.lng, budget: 500 });
-  const { user } = (await findUserByToken(token))!;
+  return { user: (await findUserByToken(token))!.user, token };
+}
+
+async function newChat() {
+  const { user, token } = await newUser();
   const messages: any[] = [];
   return {
     say: async (text: string, steps: Step[], limit: number | null = null) => {
@@ -108,6 +112,25 @@ describe("a spending limit stated in chat", () => {
     await chat.say("the best option", [add, preview, "..."], 1);
     await chat.say("yes", [{ tool: "place_order", args: () => ({ confirmation_id: "cnf_none" }) }, "..."], 1);
     expect(await chat.orders()).toHaveLength(0);
+  });
+});
+
+describe("an answer in words", () => {
+  /** Calls the same tool for as long as it has tools. */
+  const stubborn = (step: { tool: string; args: object }) => new MockLanguageModelV4({
+    doStream: async (options) => scripted([options.toolChoice?.type === "none" ? "It costs more than you said. Is that fine?" : { tool: step.tool, args: () => step.args }])
+      .doStream(options),
+  });
+
+  it.each([
+    ["the same refusal twice", { tool: "preview_order", args: {} }, 3],
+    ["too many searches", { tool: "search_restaurants", args: { query: "biryani" } }, 8],
+  ])("comes after %s", async (_, step, calls) => {
+    const { user, token } = await newUser();
+    const model = stubborn(step);
+    const result = await runGenie({ user, token, model, messages: [{ role: "user", content: "make it two" }], lastUserMessage: "make it two", limit: 300 });
+    expect(await result.text).toContain("Is that fine?");
+    expect(model.doStreamCalls).toHaveLength(calls);
   });
 });
 

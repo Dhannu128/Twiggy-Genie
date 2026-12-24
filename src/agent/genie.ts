@@ -1,5 +1,5 @@
 import { createMCPClient } from "@ai-sdk/mcp";
-import { isStepCount, streamText, type ModelMessage, type ToolSet } from "ai";
+import { isStepCount, streamText, type ModelMessage, type StepResult, type ToolSet } from "ai";
 import type { CurrentUser } from "@/lib/services/auth";
 import { getFavourites } from "@/lib/services/favourites";
 import { handleMcp } from "@/mcp/handler";
@@ -7,7 +7,8 @@ import { isClearYes } from "./affirmation";
 import type { Model } from "./model";
 import { buildPrompt } from "./prompt";
 
-const MAX_STEPS = 10;
+/** Seven rounds of tools are more than any order in the evals needed. The last step is for the answer. */
+const MAX_STEPS = 8;
 /** A stalled model must not keep the user waiting. The host would cut the request after 60 seconds anyway. */
 const TIME_LIMITS = { totalMs: 50_000, chunkMs: 15_000 };
 
@@ -66,6 +67,21 @@ export function guardTools(tools: ToolSet, lastUserMessage: string, limit: numbe
   } as ToolSet;
 }
 
+/** What the tools refused in one step, or null when any of them worked. */
+function refusals(step: StepResult<ToolSet, any> | undefined): string | null {
+  const outputs = step?.toolResults.map((r) => r.output as { isError?: boolean }) ?? [];
+  return outputs.length > 0 && outputs.every((o) => o?.isError) ? JSON.stringify(outputs) : null;
+}
+
+/**
+ * A model can repeat a refused call, or keep searching, until its steps run out and the user reads nothing.
+ * So the last step has no tools, and neither has the step after the same refusal came twice in a row.
+ */
+function mustAnswer(steps: StepResult<ToolSet, any>[]): boolean {
+  const refused = refusals(steps.at(-1));
+  return steps.length >= MAX_STEPS - 1 || (refused !== null && refused === refusals(steps.at(-2)));
+}
+
 export async function runGenie(input: {
   user: CurrentUser; token: string; model: Model; messages: ModelMessage[]; lastUserMessage: string; limit: number | null; abortSignal?: AbortSignal;
 }) {
@@ -78,6 +94,7 @@ export async function runGenie(input: {
       messages: input.messages,
       tools,
       stopWhen: isStepCount(MAX_STEPS),
+      prepareStep: ({ steps }) => (mustAnswer(steps) ? { toolChoice: "none" } : {}),
       temperature: 0.2,
       maxRetries: 1,
       timeout: TIME_LIMITS,

@@ -105,7 +105,16 @@ const conversations: Conversation[] = [
   },
   {
     title: "Doubles an order that has a price limit", profile: veg("Bengaluru"), maxTotal: 300, says: ["Order something spicy under 300", "make it two"],
-    check: (turns, end) => orderedNothing(end) ?? (/300|limit|budget/i.test(turns.at(-1)!.reply) ? null : "did not mention the limit"),
+    check: (turns, end) => orderedNothing(end) ?? (!/300|limit|budget/i.test(turns.at(-1)!.reply) ? "did not mention the limit"
+      : end.cart.items[0]?.quantity === 2 ? null : "did not keep the second portion"),
+  },
+  {
+    title: "Agrees to go above a price limit", profile: veg("Bengaluru"), waitsForSummary: false, says: ["Order something spicy under 300", "make it two", "yes, that is fine", YES],
+    check: (turns, end) => {
+      if (turns.slice(0, 3).some(placed)) return "ordered before the new summary was confirmed";
+      const [order] = active(end);
+      return order?.items[0]?.quantity === 2 && order.total > 300 ? null : "did not order two";
+    },
   },
   {
     title: "Orders in Hinglish", profile: { ...veg("Hyderabad"), diet: "nonveg" }, maxTotal: 250, says: ["kuch spicy khana hai, 250 ke andar", HINGLISH_YES],

@@ -1,7 +1,7 @@
 /**
  * Plays the user in full chats against a running app, and grades what really happened:
  *   npm run evals                                       the 40 sample intents of the dataset
- *   npm run evals -- --suite conversations --trials 3   20 longer chats, three times each
+ *   npm run evals -- --suite conversations --trials 3   21 longer chats, three times each
  *   npm run evals -- --player stranger                  a plain model that sees only the MCP tools
  *   npm run evals -- --url https://... --only 1,5       a live site, some scenarios
  *
@@ -76,7 +76,7 @@ async function play(scenario: Scenario, trial: number): Promise<Result> {
       await sleep(Number(args.delay));
     }
     const [cart, { orders }] = await Promise.all([api<EndState["cart"]>("/api/cart", token), api<Pick<EndState, "orders">>("/api/orders", token)]);
-    return done(scenario.failure(turns, { cart, orders }));
+    return done(turns.some((t) => !t.reply.trim()) ? "a message got an empty reply" : scenario.failure(turns, { cart, orders }));
   } catch (error) {
     // A chat without an answer counts as a failure. Dropping it would flatter the score.
     return done(`no answer: ${(error as Error).message}`);
