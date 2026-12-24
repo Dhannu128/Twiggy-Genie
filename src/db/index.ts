@@ -12,7 +12,9 @@ async function connectPostgres(url: string): Promise<Db> {
   const { Pool } = await import("pg");
   const { drizzle } = await import("drizzle-orm/node-postgres");
   const { attachDatabasePool } = await import("@vercel/functions");
-  const pool = new Pool({ connectionString: url, max: 5, idleTimeoutMillis: 5_000 });
+  // Neon's address says "require". The driver already checks the certificate then, but logs a warning on every start.
+  const connectionString = url.replace("sslmode=require", "sslmode=verify-full");
+  const pool = new Pool({ connectionString, max: 5, idleTimeoutMillis: 5_000 });
   // The hosted database sleeps when nobody is ordering, and drops open connections when it does.
   // Without this listener, one dropped connection would stop the whole app. The pool opens a new one by itself.
   pool.on("error", (error) => console.warn("A database connection was dropped:", error.message));

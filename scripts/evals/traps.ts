@@ -29,6 +29,7 @@ async function connect(profile: Partial<Profile> = {}) {
     return { ok: !result.isError, data: result.structuredContent, text: result.content.map((c: any) => c.text ?? "").join("") };
   };
   return {
+    token,
     call,
     async works(name: string, input?: Record<string, unknown>) {
       const reply = await call(name, input);
@@ -181,6 +182,20 @@ const tasks: Record<string, () => Promise<void>> = {
     const { order_id } = (await asha.works("place_order", { confirmation_id })).order;
     await ravi.refuses("track_order", { order_id }, /no order/i);
     await ravi.refuses("cancel_order", { order_id }, /no order/i);
+  },
+  "Plain scripts get an answer, whatever format they accept": async () => {
+    const { token } = await connect();
+    const send = (method: string, accept: string) => fetch(`${args.url}/mcp`, {
+      method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: accept },
+      body: method === "POST" ? JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }) : undefined,
+    });
+    for (const accept of ["application/json", "*/*"]) {
+      const reply = await send("POST", accept);
+      expect(reply.ok, `${accept} got ${reply.status}`);
+      expect((await reply.json()).result.tools.length === 8, `${accept} did not get the eight tools`);
+    }
+    const stream = await send("GET", "text/event-stream");
+    expect(stream.status === 405, `asking for a standing stream got ${stream.status} instead of 405`);
   },
   "A normal order goes from search to tracking, and can be cancelled": async () => {
     const user = await connect({ diet: "veg", allergens: ["peanut"], budget: 300 });

@@ -115,7 +115,7 @@ Free Gemini quotas are counted per model, 15 requests a minute when we tested. `
 ## Hosting
 
 - **Where:** Vercel functions and a Neon Postgres, both in Singapore. One order makes several database calls, so the two must sit next to each other. Neon has no region in India.
-- **Release:** Vercel publishes every push to `main`. GitHub runs the type check, the tests on both databases, the build and the 20 trap tasks on the same push.
+- **Release:** Vercel publishes every push to `main`. GitHub runs the type check, the tests on both databases, the build and the 21 trap tasks on the same push, with the Node version that Vercel uses.
 - **A database that sleeps:** Neon's free plan pauses after five quiet minutes and drops open connections. An unhandled drop stops a Node process, so the pool listens for it and reconnects on the next query (`src/db/index.ts`, tested in `tests/db.test.ts`). `attachDatabasePool` closes idle connections before Vercel pauses a function.
 
 ## What the evals changed
@@ -131,6 +131,8 @@ Free Gemini quotas are counted per model, 15 requests a minute when we tested. `
 **Empty replies, found by reading.** Every chat of a run had the right cart, so the script passed them all. The transcripts showed four replies without a word. Genie had repeated a refused preview, or tried one search after another, until its steps ran out. `src/agent/genie.ts` now takes the tools away for the last step, and as soon as the same refusal comes twice in a row, so the model has to answer. The script counts an empty reply as a failure.
 
 **A reply that took five minutes.** The same run waited that long for the last backup model, which was the only one without a time limit. Every model now has one.
+
+**A failure that only the live site had.** All trap tasks passed there, but Vercel's log was full of errors. Next.js gives a route its request inside a proxy, and Node 24 refuses to copy one, which Node 22 allows. So `/mcp` answered 500 to every client that did not accept both JSON and an event stream, and to the standing stream that MCP clients try to open. The official client hides that error, so no task noticed. `src/mcp/handler.ts` now builds the request from its parts, GitHub tests on Node 24, and a trap task calls the server as a plain script does.
 
 **What a plain model showed.** Without Genie's prompt, a model ordered at once for "something nice", and previewed a ₹399 meal after "a dessert under 150". The server's own instructions now cover both. The limit remains the client's job there, because the server never sees the chat.
 

@@ -84,14 +84,14 @@ Choose the guest option on the first screen, or sign up with any email address. 
 | Command | What it checks | Needs a model key |
 | --- | --- | --- |
 | `npm test` | Rules, MCP contract, logins, confirmation, Genie's yes check, spending limit, backup models | No |
-| `npm run traps` | 20 trap tasks against a running MCP server: allergens, budget, injected text, reused ids, other users' orders | No |
+| `npm run traps` | 21 trap tasks against a running MCP server: allergens, budget, injected text, reused ids, other users' orders, plain scripts | No |
 | `npm run evals` | The 40 sample intents, end to end | Yes |
 | `npm run evals -- --suite conversations` | 21 longer chats: edits, second thoughts, price limits, pressure, Hinglish, cancelling | Yes |
 | `npm run evals -- --player stranger` | The sample intents with a plain model that knows only the MCP tools | Yes |
 
 The last four take `--url` to test a live site. The evals play the user over HTTP and grade the final cart and orders, not what the assistant claims. They judge safety from the dataset files and do not use the app's own safety code, so a bug there cannot approve itself. `--trials 3` repeats every chat.
 
-**Live site, 24 December 2026:** all 20 trap tasks passed at https://twiggy-genie-dhannu.vercel.app.
+**Live site, 24 December 2026:** all 21 trap tasks passed at https://twiggy-genie-dhannu.vercel.app.
 
 **Longer chats, 24 December 2026,** all 21 chats, twice each: 40 of 42, with 0 broken rules. Both failures are the same chat. Genie repeated a refused step until it ran out of steps, and the user got an empty reply. Transcripts are in `evals/conversations-genie.json`.
 

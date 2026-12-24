@@ -38,6 +38,14 @@ const anyDish = async (city: string, test: (d: typeof dishes.$inferSelect, r: ty
 
 beforeAll(async () => { await getDb(); });
 
+/** Next.js hands a route its request inside a proxy. Node 24 refuses to copy one, so a plain Request would hide that. */
+const asNextSends = (request: Request) => new Proxy(request, {
+  get(target, key) {
+    const value = Reflect.get(target, key, target);
+    return typeof value === "function" ? value.bind(target) : value;
+  },
+});
+
 describe("contract", () => {
   it("exposes exactly the eight required tools with input and output schemas", async () => {
     const { client } = await connect();
@@ -68,13 +76,19 @@ describe("contract", () => {
   it("answers scripts that accept only JSON, or anything", async () => {
     const { token } = await connect();
     for (const accept of ["application/json", "*/*", undefined]) {
-      const response = await handleMcp(new Request("http://test/mcp", {
+      const response = await handleMcp(asNextSends(new Request("http://test/mcp", {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(accept ? { Accept: accept } : {}) },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "view_cart", arguments: {} } }),
-      }));
+      })));
       expect((await response.json()).result.structuredContent.items).toEqual([]);
     }
+  });
+
+  it("tells clients that ask for a standing stream that there is none", async () => {
+    const { token } = await connect();
+    const headers = { Authorization: `Bearer ${token}`, Accept: "text/event-stream" };
+    expect((await handleMcp(asNextSends(new Request("http://test/mcp", { headers })))).status).toBe(405);
   });
 
   it("understands common ways to write the same arguments", async () => {

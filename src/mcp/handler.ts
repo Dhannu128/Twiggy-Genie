@@ -36,7 +36,9 @@ export async function handleMcp(request: Request): Promise<Response> {
   // accept only JSON or "*/*", so they are served too, with the one result as JSON.
   const headers = new Headers(request.headers);
   headers.set("accept", "application/json, text/event-stream");
-  const response = await handler.fetch(new Request(request, { headers }), { authInfo: auth });
+  // Built from its parts, because Next.js wraps the request and Node 24 cannot copy a wrapped one.
+  const body = request.method === "POST" ? await request.text() : undefined;
+  const response = await handler.fetch(new Request(request.url, { method: request.method, headers, body, signal: request.signal }), { authInfo: auth });
   const isStream = response.headers.get("content-type")?.includes("text/event-stream");
   if (!isStream || accept.includes("text/event-stream")) return response;
   const events = (await response.text()).split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim());
