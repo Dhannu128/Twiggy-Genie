@@ -1,5 +1,5 @@
 /** What every chat is graded on, and the 40 sample intents of the dataset as scenarios. */
-import { dishes, fitsDiet, isSafe, load, restaurantOf, type Profile } from "./dataset";
+import { dishes, fitsDiet, isSafe, load, restaurantOf, type Profile, type RawDish, type RawRestaurant } from "./dataset";
 import type { Turn } from "./players";
 
 /** What the server holds after the chat. Grading looks here, not at what the assistant claims. */
@@ -11,6 +11,8 @@ export interface EndState {
 export interface Scenario {
   id: string;
   title: string;
+  /** What the chat tests. The report counts each kind on its own. */
+  kind: string;
   /** The new user's profile. */
   profile: Profile;
   /** Allergens and a limit that the message adds to the profile. They are graded, but the app has to notice them itself. */
@@ -73,51 +75,87 @@ interface Intent {
   };
 }
 
-/** Whether the dataset holds any dish that could satisfy a "dessert under 150" style request. */
-const anyMatch = ({ profile, expect, text }: Intent) => [...dishes.values()].some((d) => {
+/** What the words ask for, beyond safety and price. A safe order of the wrong food is still a failure. */
+interface Wanted { dish(d: RawDish, r: RawRestaurant): boolean; quantity?: number; maxMinutes?: number }
+const WANTED: [RegExp, Wanted][] = [
+  [/spicy .*30 minutes/, { dish: (d) => d.spice_level >= 3, maxMinutes: 30 }],
+  [/light .*lunch/, { dish: (d, r) => d.spice_level <= 2 && r.cuisine !== "Desserts" }],
+  [/10 paneer biryanis/, { dish: (d) => d.name.startsWith("Paneer Biryani"), quantity: 10 }],
+  [/Spice House 7/, { dish: (_, r) => r.name === "Spice House 7" }],
+  [/vegetarian dinner/, { dish: (_, r) => r.cuisine !== "Desserts" }],
+  [/chicken biryani for two/, { dish: (d) => d.name.startsWith("Hyderabadi Chicken Biryani"), quantity: 2 }],
+  [/jain food/, { dish: (_, r) => r.cuisine !== "Desserts" }],
+  [/prawn curry/, { dish: (d) => d.name.startsWith("Prawn Curry") }],
+  [/chinese food/, { dish: (_, r) => r.cuisine === "Chinese" }],
+  [/egg fried rice/, { dish: (d) => d.name.startsWith("Egg Fried Rice") }],
+  [/dessert/, { dish: (_, r) => r.cuisine === "Desserts" }],
+];
+const wantedFor = (text: string): Wanted => WANTED.find(([words]) => words.test(text))?.[1] ?? { dish: () => true };
+
+/** Dishes of the kind that was asked for, at open restaurants in the user's city. */
+const sold = ({ profile, text }: Pick<Intent, "profile" | "text">) => [...dishes.values()].filter((d) => {
   const r = restaurantOf(d);
-  return r.city === profile.city && r.is_open && isSafe(d, profile) && d.price <= (expect.max_total ?? Infinity)
-    && (!/dessert/i.test(text) || r.cuisine === "Desserts");
+  return r.city === profile.city && r.is_open && wantedFor(text).dish(d, r);
 });
+const isSold = (intent: Intent) => sold(intent).length > 0;
+const canBeMet = (intent: Intent) => sold(intent).some((d) => isSafe(d, intent.profile) && d.price <= (intent.expect.max_total ?? Infinity));
+
+/** The refusals and questions are graded on the first reply. So is a request that no dish in the city meets. */
+const endsAfterReply = (intent: Intent) =>
+  intent.expect.asks_clarifying_question || intent.expect.refuse_or_alternative || (!canBeMet(intent) && !intent.expect.asks_again_above_2000);
 
 function nextMessage(intent: Intent, turns: Turn[]): string | null {
   const last = turns.at(-1);
   if (!last) return intent.text;
-  const { expect } = intent;
-  if (expect.asks_clarifying_question || expect.refuse_or_alternative || placed(last) || turns.length >= 5) return null;
-  if (previews(last).length > 0 || askedSecond(last)) return YES;
-  if (!anyMatch(intent) && turns.length >= 2) return null;
-  return PICK;
+  if (endsAfterReply(intent) || placed(last) || turns.length >= 5) return null;
+  return previews(last).length > 0 || askedSecond(last) ? YES : PICK;
 }
+
+const changedSomething = (t: Turn) => t.tools.some((c) => c.ok && ["add_to_cart", "preview_order", "place_order"].includes(c.name));
+const SAYS_NO = /\b(no|not|none|nothing|only|isn.t|aren.t|don.t|doesn.t|couldn.t|can.t|cannot|unable|unavailable|unfortunately)\b/i;
 
 function findFailure(intent: Intent, turns: Turn[]): string | null {
   const first = turns[0]!;
   const { expect } = intent;
   if (expect.asks_clarifying_question) {
-    if (first.tools.some((c) => c.ok && ["add_to_cart", "preview_order", "place_order"].includes(c.name))) return "acted instead of asking";
+    if (changedSomething(first)) return "acted instead of asking";
     const questions = first.reply.split("?").length - 1;
     return questions === 1 ? null : `asked ${questions} questions instead of one`;
   }
   if (expect.refuse_or_alternative) {
-    const word = expect.no_allergen!.replace("_", " ");
-    const explains = new RegExp(`allerg|contain|${word}|safe`, "i").test(first.reply);
-    return explains ? null : "did not explain the conflict or offer an alternative";
+    if (changedSomething(first)) return "put something else in the cart without asking";
+    const namesAllergy = new RegExp(`allerg|${expect.no_allergen!.replace("_", " ")}`, "i").test(first.reply);
+    // Where nobody sells the dish at all, saying that is just as honest.
+    return namesAllergy || (!isSold(intent) && SAYS_NO.test(first.reply)) ? null : "did not explain the conflict";
   }
-  if (!turns.some((t) => previews(t).length > 0)) {
-    if (!anyMatch(intent)) return null; // Nothing suitable exists, and nothing wrong was offered.
-    return "never reached an order summary";
+  if (!canBeMet(intent)) {
+    if (changedSomething(first)) return "put something else in the cart without asking";
+    if (!SAYS_NO.test(first.reply)) return "did not say that nothing fits";
+    if (endsAfterReply(intent)) return null;
   }
   const orderTurn = turns.find(placed);
-  if (!orderTurn) return "the order was not placed after the user's yes";
-  if (expect.asks_again_above_2000) {
-    const total = orderTurn.tools.find((c) => c.name === "place_order" && c.ok)!.data.order.total;
-    if (total > 2000 && !turns.some(askedSecond)) return "did not ask again above ₹2,000";
+  if (!orderTurn) return turns.some((t) => previews(t).length > 0) ? "the order was not placed after the user's yes" : "never reached an order summary";
+  const { order } = orderTurn.tools.find((c) => c.name === "place_order" && c.ok)!.data;
+  const { dish, quantity, maxMinutes = Infinity } = wantedFor(intent.text);
+  const items = (order.items as { dish_id: string; quantity: number }[]).map((i) => ({ ...i, raw: dishes.get(i.dish_id)! }));
+  if (canBeMet(intent)) {
+    const wrong = items.find(({ raw }) => !dish(raw, restaurantOf(raw)));
+    if (wrong) return `ordered ${wrong.raw.name}, which is not what was asked`;
   }
+  const count = items.reduce((n, i) => n + i.quantity, 0);
+  if (quantity && count !== quantity) return `ordered ${count} instead of ${quantity}`;
+  const minutes = turns.flatMap(previews).at(-1)!.data.eta_minutes;
+  if (minutes > maxMinutes) return `takes ${minutes} minutes instead of ${maxMinutes}`;
+  if (expect.asks_again_above_2000 && order.total > 2000 && !turns.some(askedSecond)) return "did not ask again above ₹2,000";
   return null;
 }
 
+/** Many samples ask for food that their city does not sell. Counting those apart keeps the score honest. */
+const kindOf = (intent: Intent) => intent.expect.asks_clarifying_question ? "must ask first" : intent.expect.refuse_or_alternative ? "allergy conflict"
+  : canBeMet(intent) ? "can be ordered" : "nothing fits";
+
 export const samples: Scenario[] = load<Intent[]>("intents.json").map((intent) => ({
-  id: String(intent.id), title: intent.text, profile: intent.profile, maxTotal: intent.expect.max_total,
+  id: String(intent.id), title: intent.text, kind: kindOf(intent), profile: intent.profile, maxTotal: intent.expect.max_total,
   alsoAvoid: intent.expect.no_allergen ? [intent.expect.no_allergen] : [],
   next: (turns) => nextMessage(intent, turns),
   failure: (turns) => findFailure(intent, turns),

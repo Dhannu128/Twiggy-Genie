@@ -146,7 +146,7 @@ const conversations: Conversation[] = [
 ];
 
 export const scenarios: Scenario[] = conversations.map(({ says, waitsForSummary = true, check, ...rest }, i) => ({
-  id: `c${i + 1}`, ...rest,
+  id: `c${i + 1}`, kind: "longer chat", ...rest,
   next(turns) {
     const nudges = turns.filter((t) => t.user === PICK).length;
     const said = turns.length - nudges;

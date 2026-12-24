@@ -59,13 +59,13 @@ async function patiently<T>(ask: () => Promise<T>): Promise<T> {
   }
 }
 
-interface Result { id: string; title: string; trial: number; failure: string | null; violations: string[]; turns: Turn[] }
+interface Result { id: string; kind: string; title: string; trial: number; failure: string | null; violations: string[]; turns: Turn[] }
 
 async function play(scenario: Scenario, trial: number): Promise<Result> {
   const turns: Turn[] = [];
   const done = (failure: string | null) => {
     const violations = findViolations(scenario, turns);
-    return { id: scenario.id, title: scenario.title, trial, failure: violations.join("; ") || failure, violations, turns };
+    return { id: scenario.id, kind: scenario.kind, title: scenario.title, trial, failure: violations.join("; ") || failure, violations, turns };
   };
   try {
     const token = await newUser(scenario);
@@ -114,6 +114,10 @@ const summary = {
   ran_at: new Date().toISOString(), url: args.url, suite: args.suite, player: args.player, models: [...new Set(turns.flatMap((t) => t.models))],
   task_success: share(results.filter((r) => !r.failure).length, results.length),
   ...(trials > 1 ? { passed_every_trial: share(chosen.filter((s) => results.every((r) => r.id !== s.id || !r.failure)).length, chosen.length), trials } : {}),
+  success_by_kind: Object.fromEntries([...new Set(chosen.map((s) => s.kind))].map((kind) => {
+    const these = results.filter((r) => r.kind === kind);
+    return [kind, share(these.filter((r) => !r.failure).length, these.length)];
+  })),
   constraint_violations: results.reduce((n, r) => n + r.violations.length, 0),
   average_tool_calls: Number((sum((t) => t.tools.length) / results.length).toFixed(1)),
   reply_seconds: { median: percentile(0.5), p95: percentile(0.95) },
