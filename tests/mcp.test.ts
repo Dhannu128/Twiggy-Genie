@@ -152,6 +152,16 @@ describe("search", () => {
     expect(data.suggestion).toContain("contain an allergen the user avoids");
   });
 
+  it("reads the same words in Hinglish", async () => {
+    const { call } = await connect({ city: "Bengaluru", diet: "nonveg" });
+    const { data } = await call("search_restaurants", { query: "kuch teekha veg khana", max_price: 300 });
+    expect(data.restaurants.length).toBeGreaterThan(0);
+    for (const r of data.restaurants) for (const d of r.dishes) {
+      expect(d.spice_level).toBeGreaterThanOrEqual(4);
+      expect(d.veg_type).toBe("veg");
+    }
+  });
+
   it("does not search for the name of a meal", async () => {
     const { call } = await connect({ city: "Bengaluru", diet: "veg" });
     const { data } = await call("search_restaurants", { query: "vegetarian dinner", max_price: 350 });

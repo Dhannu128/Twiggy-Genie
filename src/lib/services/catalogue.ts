@@ -49,7 +49,7 @@ export function presentRestaurant(r: Restaurant) {
 
 const FILLER = new Set([
   "a", "an", "and", "the", "some", "any", "me", "my", "i", "want", "get", "order", "please", "food", "dish", "meal",
-  "for", "with", "from", "of", "in", "something", "restaurant", "near",
+  "for", "with", "from", "of", "in", "something", "restaurant", "near", "kuch", "khana", "khaana",
   // No dish says which meal it is for, so these words can only empty a search.
   "breakfast", "lunch", "dinner",
 ]);
@@ -59,20 +59,26 @@ export function searchWords(query: string): string[] {
   return query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !FILLER.has(w)).map(singular);
 }
 
+const SPICY = ["spicy", "teekha", "teekhi", "tikha", "tikhi"];
+const MILD = ["light", "mild", "halka", "halki"];
+const VEG = ["veg", "vegetarian"];
+
 /**
- * No dish is named "spicy" or "jain", but agents often put such words in the query. They become
- * filters here. Dropping them instead would quietly relax what the user asked for.
+ * No dish is named "spicy" or "jain", but agents often put such words in the query, in English or in
+ * Hinglish. They become filters here. Dropping them instead would quietly relax what the user asked for.
  */
 function readDescribingWords(filters: SearchFilters): SearchFilters {
   const words = (filters.query ?? "").split(/\s+/);
   const says = (...options: string[]) => words.some((w) => options.includes(w.toLowerCase()));
-  const kept = words.filter((w) => !["spicy", "light", "mild", "jain", "vegetarian"].includes(w.toLowerCase()));
+  const veg = says(...VEG) && !says("non"); // "non veg" is the opposite
+  const describing = [...SPICY, ...MILD, "jain", ...(veg ? VEG : [])];
+  const kept = words.filter((w) => !describing.includes(w.toLowerCase()));
   return {
     ...filters,
     query: kept.join(" ") || undefined,
-    minSpice: filters.minSpice ?? (says("spicy") ? 4 : undefined),
-    maxSpice: filters.maxSpice ?? (says("light", "mild") ? 2 : undefined),
-    vegOnly: filters.vegOnly || says("vegetarian"),
+    minSpice: filters.minSpice ?? (says(...SPICY) ? 4 : undefined),
+    maxSpice: filters.maxSpice ?? (says(...MILD) ? 2 : undefined),
+    vegOnly: filters.vegOnly || veg,
     extraDiet: says("jain") ? "jain" : filters.extraDiet,
   };
 }
