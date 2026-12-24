@@ -1,6 +1,7 @@
 import { simulateReadableStream, streamText, type UIMessage } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { isClearYes } from "@/agent/affirmation";
 import { runGenie } from "@/agent/genie";
 import { chain } from "@/agent/model";
@@ -152,6 +153,18 @@ describe("backup models", () => {
     await vi.advanceTimersByTimeAsync(12_000);
     expect(await late).toBe("Hello again");
     expect(used).not.toContain("hanging");
+  });
+
+  it.each([
+    ["reports an overload after it started", [{ type: "stream-start", warnings: [] }, { type: "error", error: new Error("high demand") }]],
+    ["finishes without a word", [{ type: "text-start", id: "t" }, { type: "text-end", id: "t" }]],
+    ["calls a tool when it has to answer", [{ type: "tool-call", toolCallId: "c", toolName: "look", input: "{}" }]],
+  ])("answer when the first model %s", async (_, parts) => {
+    const finish = { type: "finish", finishReason: { unified: "stop", raw: undefined }, usage };
+    const first = new MockLanguageModelV4({ doStream: async () => ({ stream: simulateReadableStream({ chunks: [...parts, finish] as any[] }) }) });
+    const tools = { look: { description: "Look", inputSchema: z.object({}) } };
+    const result = streamText({ model: chain([first, scripted(["Hello"])]), prompt: "hi", tools, toolChoice: "none", maxRetries: 0, onError: () => {} });
+    expect(await result.text).toBe("Hello");
   });
 
   it("do not leave the user waiting when the last one hangs too", async () => {

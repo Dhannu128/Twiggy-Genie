@@ -110,7 +110,7 @@ The friend's page never shows the host's address, budget, diet or allergies. The
 
 ## When a model is slow or out of quota
 
-Free Gemini quotas are counted per model, 15 requests a minute when we tested. `src/agent/model.ts` tries a list of models in order and moves on if one fails or has not started to answer in 12 seconds. A whole reply may take 50 seconds, and a silence of 15 seconds inside it ends it with a clear message. The rules do not change with the model, because they are on the server.
+Free Gemini quotas are counted per model, 15 requests a minute when we tested. `src/agent/model.ts` tries a list of models in order. It moves on if one fails, has not started to answer in 12 seconds, finishes without a word, or calls a tool when it has to answer. A whole reply may take 50 seconds, and a silence of 15 seconds inside it ends it with a clear message. The rules do not change with the model, because they are on the server.
 
 ## Hosting
 
@@ -133,6 +133,8 @@ Free Gemini quotas are counted per model, 15 requests a minute when we tested. `
 **A reply that took five minutes.** The same run waited that long for the last backup model, which was the only one without a time limit. Every model now has one.
 
 **A failure that only the live site had.** All trap tasks passed there, but Vercel's log was full of errors. Next.js gives a route its request inside a proxy, and Node 24 refuses to copy one, which Node 22 allows. So `/mcp` answered 500 to every client that did not accept both JSON and an event stream, and to the standing stream that MCP clients try to open. The official client hides that error, so no task noticed. `src/mcp/handler.ts` now builds the request from its parts, GitHub tests on Node 24, and a trap task calls the server as a plain script does.
+
+**A backup that was never asked.** In the live run, Gemini twice accepted a request and then reported high demand inside the stream. The backup models only took over when the request itself failed, so the user was told to try again. `src/agent/model.ts` now holds the stream back until the first words or tool call, so every failure before that point goes to the next model.
 
 **What a plain model showed.** Without Genie's prompt, a model ordered at once for "something nice", and previewed a ₹399 meal after "a dessert under 150". The server's own instructions now cover both. The limit remains the client's job there, because the server never sees the chat.
 

@@ -4,6 +4,8 @@ import { wrapLanguageModel } from "ai";
 
 type Model = ReturnType<typeof wrapLanguageModel>;
 type CallOptions = Parameters<Model["doStream"]>[0];
+type StreamResult = Awaited<ReturnType<Model["doStream"]>>;
+type StreamPart = StreamResult["stream"] extends ReadableStream<infer Part> ? Part : never;
 
 function configuredModels(): Model[] {
   const env = process.env;
@@ -33,6 +35,39 @@ async function startInTime<T>(params: CallOptions, call: (params: CallOptions) =
   }
 }
 
+/**
+ * Reads until the first words or the first tool call. A model can accept a request and only then report that it is
+ * overloaded, finish without a word, or call a tool it no longer has. All three count as a failure, so the next model
+ * can still answer. The user has seen nothing yet.
+ */
+async function untilAnswer(result: StreamResult, mayUseTools: boolean): Promise<StreamResult> {
+  const reader = result.stream.getReader();
+  const held: StreamPart[] = [];
+  try {
+    for (let answering = false; !answering;) {
+      const { done, value: part } = await reader.read();
+      if (done || part.type === "finish") throw new Error("The model finished without an answer");
+      if (part.type === "error") throw part.error;
+      const isTool = part.type === "tool-input-start" || part.type === "tool-call";
+      if (isTool && !mayUseTools) throw new Error("The model called a tool when it had to answer");
+      held.push(part);
+      answering = isTool || (part.type === "text-delta" && part.delta !== "");
+    }
+  } catch (error) {
+    void reader.cancel().catch(() => {});
+    throw error;
+  }
+  const stream = new ReadableStream<StreamPart>({
+    start(controller) { for (const part of held) controller.enqueue(part); },
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (done) controller.close(); else controller.enqueue(value);
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+  return { ...result, stream };
+}
+
 /** Tries `next` when `model` fails or hangs before it answers, for example when it is overloaded or out of quota. */
 function withFallback(model: Model, next: Model): Model {
   return wrapLanguageModel({
@@ -59,7 +94,7 @@ function watched(model: Model, onAnswer: (modelId: string) => void): Model {
     middleware: {
       specificationVersion: "v4",
       wrapStream: async ({ params }) => {
-        const answer = await startInTime(params, (p) => model.doStream(p));
+        const answer = await startInTime(params, async (p) => untilAnswer(await model.doStream(p), p.toolChoice?.type !== "none"));
         onAnswer(model.modelId);
         return answer;
       },
