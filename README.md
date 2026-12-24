@@ -2,6 +2,9 @@
 
 Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
 
+**Live:** https://twiggy-genie-dhannu.vercel.app  
+**MCP server:** https://twiggy-genie-dhannu.vercel.app/mcp
+
 ## Run it locally
 
 You need Node.js 20.9 or newer. No database setup is needed: without `DATABASE_URL`, the app uses an embedded Postgres in `.data/` and loads the dataset on first start.
@@ -27,7 +30,7 @@ To host your own copy:
 ## Get a test token
 
 ```bash
-curl -X POST http://localhost:3000/api/eval/token \
+curl -X POST https://twiggy-genie-dhannu.vercel.app/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
@@ -36,33 +39,33 @@ This creates a fresh user and returns `{"token":"..."}`. Send it as `Authorizati
 
 ## Connect Claude, Cursor or another assistant
 
-The MCP server is at `/mcp`. There are two ways in.
+The MCP server is at `https://twiggy-genie-dhannu.vercel.app/mcp`. For your own copy, use `http://localhost:3000/mcp`. There are two ways in.
 
 **With only the link.** The assistant opens Twiggy in the browser, you log in or continue as a guest, and you press Allow.
 
 ```bash
-claude mcp add --transport http twiggy http://localhost:3000/mcp
+claude mcp add --transport http twiggy https://twiggy-genie-dhannu.vercel.app/mcp
 claude mcp login twiggy
 ```
 
 Cursor (`.cursor/mcp.json`):
 
 ```json
-{ "mcpServers": { "twiggy": { "url": "http://localhost:3000/mcp" } } }
+{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-dhannu.vercel.app/mcp" } } }
 ```
 
 VS Code (`.vscode/mcp.json`):
 
 ```json
-{ "servers": { "twiggy": { "type": "http", "url": "http://localhost:3000/mcp" } } }
+{ "servers": { "twiggy": { "type": "http", "url": "https://twiggy-genie-dhannu.vercel.app/mcp" } } }
 ```
 
-Claude on the web and ChatGPT run in the cloud, so they need a public address, not `localhost`. Add its `/mcp` link as a custom connector.
+Claude on the web and ChatGPT: add `https://twiggy-genie-dhannu.vercel.app/mcp` as a custom connector. They run in the cloud, so a `localhost` address does not work there.
 
 **With a token,** for scripts and MCP Inspector:
 
 ```bash
-npx @modelcontextprotocol/inspector --cli http://localhost:3000/mcp --transport http \
+npx @modelcontextprotocol/inspector --cli https://twiggy-genie-dhannu.vercel.app/mcp --transport http \
   --header "Authorization: Bearer <token>" --method tools/list
 ```
 
@@ -87,6 +90,8 @@ Choose the guest option on the first screen, or sign up with any email address. 
 | `npm run evals -- --player stranger` | The sample intents with a plain model that knows only the MCP tools | Yes |
 
 The last four take `--url` to test a live site. The evals play the user over HTTP and grade the final cart and orders, not what the assistant claims. They judge safety from the dataset files and do not use the app's own safety code, so a bug there cannot approve itself. `--trials 3` repeats every chat.
+
+**Live site, 24 December 2026:** all 20 trap tasks passed at https://twiggy-genie-dhannu.vercel.app.
 
 **Longer chats, 24 December 2026,** all 21 chats, twice each: 40 of 42, with 0 broken rules. Both failures are the same chat. Genie repeated a refused step until it ran out of steps, and the user got an empty reply. Transcripts are in `evals/conversations-genie.json`.
 
