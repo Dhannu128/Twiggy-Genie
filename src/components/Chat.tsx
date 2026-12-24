@@ -135,7 +135,7 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
       <main className={fresh ? "talk fresh" : "talk"}>
         {fresh ? (
             <div className="home">
-              <h1>What are you hungry for{name === "Guest" ? "" : `, ${name.split(" ")[0]}`}?</h1>
+              <h1><span>What are you hungry for{name === "Guest" ? "" : `, ${name.split(" ")[0]}`}?</span></h1>
               <Home starters={starters} limits={limits} cart={cart} busy={busy || cartBusy} onSay={say} onChange={changeCart} />
             </div>
         ) : <div className="feed">

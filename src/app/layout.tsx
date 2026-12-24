@@ -12,12 +12,13 @@ export const metadata: Metadata = {
   title: "Twiggy Genie",
   description: "Say what you feel like eating. Genie finds it, checks it against your diet and allergies, and orders after your yes.",
 };
-export const viewport: Viewport = { themeColor: [{ media: "(prefers-color-scheme: light)", color: "#ffffff" }, { media: "(prefers-color-scheme: dark)", color: "#1c1118" }] };
+export const viewport: Viewport = { themeColor: "#1d0f18" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  // The script sets data-theme before React wakes up, so React is told not to mind the difference.
+  // Dark until the person chooses, because food photos glow on a dark table. The script may set the saved choice
+  // before React wakes up, so React is told not to mind the difference.
   return (
-    <html lang="en" className={`${latin.variable} ${devanagari.variable}`} suppressHydrationWarning>
+    <html lang="en" data-theme="dark" className={`${latin.variable} ${devanagari.variable}`} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: RESTORE_THEME }} /></head>
       <body>{children}</body>
     </html>

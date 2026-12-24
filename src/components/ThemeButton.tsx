@@ -2,13 +2,10 @@
 import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 
-/** Follows the device until the person chooses. */
+/** Dark until the person chooses. */
 export function ThemeButton() {
-  const [dark, setDark] = useState<boolean | null>(null);
-  useEffect(() => {
-    const chosen = document.documentElement.dataset.theme;
-    setDark(chosen ? chosen === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
-  }, []);
+  const [dark, setDark] = useState(true);
+  useEffect(() => { setDark(document.documentElement.dataset.theme === "dark"); }, []);
   function toggle() {
     const next = dark ? "light" : "dark";
     document.documentElement.dataset.theme = next;

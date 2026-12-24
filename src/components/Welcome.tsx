@@ -5,9 +5,12 @@ import { GUESTS, type Guest } from "@/lib/domain/guests";
 import { api } from "./api";
 import { Brand } from "./Brand";
 import { ProfileFields, readProfile } from "./ProfileFields";
+import { Table } from "./Table";
 import { Thali } from "./Thali";
 
 const SAMPLE = ["Mysore Masala Dosa", "Paneer Butter Masala", "Lemon Rice", "Gulab Jamun", "Sprouts Chaat"].map((name) => ({ dish_id: name, name, quantity: 1 }));
+
+const LAID = ["Veg Thali", "Pav Bhaji", "Dal Makhani"];
 
 /** The log in page. When an assistant sent the user here, it names that assistant. */
 export function Welcome({ assistant }: { assistant?: string }) {
@@ -39,6 +42,7 @@ export function Welcome({ assistant }: { assistant?: string }) {
   return (
     <main className="welcome">
       <section className="pitch">
+        <Table dishes={LAID} />
         <Brand />
         <h1>Say what you feel like eating. Genie orders it.</h1>
         <p className="promise">Every dish is checked against your diet and allergies. Nothing is ordered until you say yes.</p>

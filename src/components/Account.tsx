@@ -6,7 +6,7 @@ import type { NewProfile } from "@/lib/services/auth";
 import { api, orderAgain, rupees, type TrackedOrder } from "./api";
 import { Brand } from "./Brand";
 import { CopyButton } from "./CopyButton";
-import { DishArt } from "./DishArt";
+import { DishPhoto } from "./DishPhoto";
 import { ProfileFields, readProfile } from "./ProfileFields";
 
 export function Account({ name, profile, orders, mcpLink }: { name: string; profile: NewProfile; orders: TrackedOrder[]; mcpLink: string }) {
@@ -44,7 +44,7 @@ export function Account({ name, profile, orders, mcpLink }: { name: string; prof
           <h2>Past orders</h2>
           {orders.length === 0 ? <p>No orders yet. Once you order, it shows up here and Genie remembers what you like.</p> : (
             <ul className="history">{orders.map((o) => (
-              <li key={o.order_id}><DishArt name={o.items[0]!.name} /><strong>{o.restaurant.name}</strong><b>{rupees(o.total)}</b>
+              <li key={o.order_id}><DishPhoto name={o.items[0]!.name} /><strong>{o.restaurant.name}</strong><b>{rupees(o.total)}</b>
                 <span>{o.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</span><Link className="link" href={`/?ask=${encodeURIComponent(orderAgain(o))}`}>Order again</Link></li>
             ))}</ul>
           )}

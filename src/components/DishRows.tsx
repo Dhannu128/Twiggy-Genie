@@ -3,7 +3,7 @@ import { Flame, Star } from "lucide-react";
 import { useState } from "react";
 import type { VegType } from "@/lib/domain/types";
 import { rupees, type Cart } from "./api";
-import { DishArt } from "./DishArt";
+import { DishPhoto } from "./DishPhoto";
 import { Stepper } from "./Stepper";
 import { VegMark } from "./VegMark";
 
@@ -54,7 +54,7 @@ function Row({ dish, tag, quantity, busy, cart, onChange }: { dish: DishRow; tag
 
   return (
     <li>
-      <DishArt name={dish.name} />
+      <DishPhoto name={dish.name} />
       <div className="about">
         <h3><VegMark type={dish.veg_type} /><span>{dish.name}</span>{tag && <em>{tag}</em>}</h3>
         <p className="facts">

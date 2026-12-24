@@ -1,10 +1,15 @@
-/* The colours of a thali: steel, turmeric, beetroot, mint. Beetroot is only for things you can press.
+/* A dark beetroot table, and steel, turmeric and mint on it. Bright beetroot is only for things you can press.
    Mint is only for vegetarian and safe. Turmeric only shows progress. Each has a value for day and one for night. */
 :root {
   color-scheme: light dark;
   --steel: light-dark(#dde4e9, #33262f);
   --steel-light: light-dark(#f0f4f6, #291c25);
-  --paper: light-dark(#fff, #1c1118);
+  --paper: light-dark(#fff, #1d0f18);
+  /* The table everything stands on, and the light that falls on it. The sky at the user's place changes the light. */
+  --table: light-dark(#eef2f5, #1d0f18);
+  --light: light-dark(#ffffff, #5a1c3d);
+  --card: light-dark(#fff, #2c1a26);
+  --plate: conic-gradient(from 40deg, #8b979f, #f4f8fa 12%, #aeb9c1 24%, #e6ecf0 38%, #87939c 52%, #f1f5f7 64%, #a5b0b8 78%, #dde4e8 90%, #8b979f);
   --ink: light-dark(#2a1420, #f8edf1);
   --quiet: light-dark(#62535c, #c3afb9);
   --edge: light-dark(#8b98a3, #87717d);
@@ -21,13 +26,13 @@
   --mint-deep: light-dark(#0d4a2d, #c2efd5);
   --chilli: light-dark(#b02a12, #ff947d);
   --egg: light-dark(#8a5a00, #f0b84a);
-  --shade: light-dark(#4a5b6838, #00000070);
+  --shade: light-dark(#4a5b6850, #000000a0);
   --column: 50rem;
   font-family: var(--font-latin), var(--font-devanagari), system-ui, sans-serif;
   font-size: 112.5%;
   line-height: 1.45;
   color: var(--ink);
-  background: var(--paper);
+  background: var(--table);
 }
 html[data-theme="light"] { color-scheme: light; }
 html[data-theme="dark"] { color-scheme: dark; }
@@ -58,6 +63,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .caution { font-weight: 700; }
 .saved { color: var(--mint); font-weight: 600; }
 .hint { color: var(--quiet); }
+.hint a { color: inherit; }
 /* A wait of a second or more always shows movement. */
 .working { color: var(--quiet); }
 .working::after { content: ""; display: inline-block; width: 1.4em; margin-left: 0.15em; text-align: left; animation: dots 1.2s steps(1) infinite; }
@@ -87,17 +93,22 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .stepper button { width: 44px; height: 44px; display: grid; place-items: center; }
 .stepper output { min-width: 1.2rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 
+/* Every dish is a photo on a steel plate. The padding is the rim, and the browser cuts the photo to the circle inside it. */
+.dish { display: block; width: 100%; height: auto; aspect-ratio: 1; padding: 4.5%; border-radius: 50%; background: var(--plate); box-shadow: 0 0.6em 1.1em var(--shade); }
+
 /* The thali: the one bold object. Everything around it stays plain. */
-.thali { position: relative; width: 100%; max-width: min(22rem, 36dvh); margin-inline: auto; }
-.thali svg { display: block; width: 100%; overflow: visible; }
-.thali > svg { filter: drop-shadow(0 14px 16px var(--shade)); }
-.rim { stroke: var(--turmeric); transition: stroke-dasharray 0.9s ease-out; }
-.served .dish-art { filter: drop-shadow(0 5px 3px var(--shade)); }
-.served { transform-box: fill-box; transform-origin: center; animation: land 0.32s ease-out; }
+.thali { position: relative; width: 100%; max-width: min(22rem, 36dvh); aspect-ratio: 1; margin-inline: auto; border-radius: 50%; box-shadow: 0 1.2rem 2.2rem var(--shade);
+  background: radial-gradient(circle, transparent 57%, #5b666e 57.6%, #f3f7f9 59%, transparent 60.5%), radial-gradient(circle at 34% 24%, #ffffffb0, transparent 46%), radial-gradient(circle, #c6d0d7 58%, transparent 58.4%), var(--plate); }
+.thali svg { position: absolute; inset: 0; width: 100%; }
+.thali > span, .thali > i { position: absolute; translate: -50% -50%; aspect-ratio: 1; border-radius: 50%; }
+.thali > i { background: radial-gradient(circle at 40% 30%, #aab5bd, #d5dde2 70%); box-shadow: inset 0 3px 7px #4a5b6870, 0 1px 1px #fff; }
+.thali b { position: absolute; top: 0; right: 0; min-width: 2.1rem; padding: 0.15rem 0.5rem; border-radius: 99px; background: #2a1420; color: #fff; text-align: center; }
+.rim { fill: none; stroke: var(--turmeric); stroke-width: 3.4; stroke-linecap: round; transition: stroke-dasharray 0.9s ease-out; }
+.served { animation: land 0.32s ease-out; }
 @keyframes land { from { transform: scale(1.3); opacity: 0; } }
 
 .shell { height: 100dvh; display: grid; grid-template: auto 1fr / 1fr clamp(22rem, 31vw, 34rem); }
-.bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.5rem 2rem; min-height: 64px; padding: 0 clamp(1rem, 2.5vw, 2.5rem); background: var(--paper); border-bottom: 1.5px solid var(--steel); }
+.bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.5rem 2rem; min-height: 64px; padding: 0 clamp(1rem, 2.5vw, 2.5rem); }
 .bar nav { display: flex; gap: 1.5rem; margin-left: auto; white-space: nowrap; }
 .bar .link svg { display: none; }
 .bar .theme svg { display: block; }
@@ -133,16 +144,33 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .safety .link { min-height: 0; padding: 0; color: inherit; }
 
 /* A new chat: the question, the box to answer it, then food to look at. The box stays in reach while you scroll. */
-.fresh { --column: 66rem; display: flex; flex-direction: column; overflow-y: auto; padding-bottom: 2.5rem; }
+.fresh { --column: 66rem; position: relative; display: flex; flex-direction: column; overflow-y: auto; padding-bottom: 2.5rem; }
 .home { display: contents; }
 .home > h1, .ideas { width: 100%; max-width: calc(var(--column) + 2 * clamp(1rem, 3vw, 2.5rem)); margin-inline: auto; padding-inline: clamp(1rem, 3vw, 2.5rem); }
-.home > h1 { padding-top: clamp(1.5rem, 5vh, 3rem); }
-.fresh .composer { order: 1; position: sticky; top: 0; z-index: 2; padding-block: 1.1rem 0.9rem; background: linear-gradient(var(--paper) 82%, transparent); }
+.home > h1 { position: relative; z-index: 1; padding-top: clamp(1.5rem, 7vh, 4rem); }
+.home > h1 span { display: block; max-width: 12ch; font-size: clamp(2.6rem, 4.6vw, 4.2rem); }
+.ideas > :not(.table) { position: relative; z-index: 1; }
+
+/* Bowls on the table beside the question. They run off its edges, so the table feels larger than the screen. */
+.table { position: absolute; inset: 0 0 auto; height: 31rem; overflow: hidden; pointer-events: none; background: radial-gradient(70% 90% at 78% 28%, var(--light), transparent); mask: linear-gradient(#000 84%, transparent); }
+.table[data-sky="morning"], .table[data-sky="hot"] { --light: light-dark(#fff3cf, #7a3a22); }
+.table[data-sky="day"] { --light: light-dark(#ffffff, #6b2c45); }
+.table[data-sky="rain"], .table[data-sky="cold"] { --light: light-dark(#d5e4ee, #2c3a55); }
+.table span { position: absolute; translate: -50% -50%; aspect-ratio: 1; border-radius: 50%; background: var(--plate); box-shadow: 0 1.4rem 2.4rem var(--shade); }
+.table .dish { animation: land 0.45s ease-out both; }
+.table span:nth-child(1) { left: 81%; top: 45%; width: 17rem; }
+.table span:nth-child(2) { left: 101%; top: 17%; width: 13rem; }
+.table span:nth-child(3) { left: 99%; top: 80%; width: 13rem; }
+.table span:nth-child(4) { left: 80%; top: 1%; width: 9.5rem; }
+.table span:nth-child(5) { left: 61%; top: 11%; width: 7.5rem; }
+
+.fresh .composer { order: 1; position: sticky; top: 0; z-index: 2; padding-block: 1.1rem 0.9rem; width: min(100%, 40rem); margin-inline: max(0px, calc((100% - var(--column)) / 2 - clamp(1rem, 3vw, 2.5rem))) auto; }
+.fresh .box { box-shadow: 0 0.5rem 1.6rem var(--shade); }
 .ideas { order: 2; display: grid; gap: 1.9rem; }
 .kitchens { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); gap: 0.4rem; }
 .kitchens button { width: 100%; height: 100%; display: grid; justify-items: center; align-content: start; gap: 0.5rem; padding: 0.7rem 0.3rem; font-weight: 600; font-size: 0.92rem; line-height: 1.15; border-radius: 16px; }
-.kitchens .dish-art { width: 100%; max-width: 5rem; transition: transform 0.2s ease-out; }
-.kitchens button:hover .dish-art { transform: rotate(-8deg) scale(1.05); }
+.kitchens .dish { max-width: 5.6rem; transition: transform 0.2s ease-out; }
+.kitchens button:hover .dish { transform: rotate(-8deg) scale(1.05); }
 .kitchens button[aria-pressed="true"] { background: var(--beet-soft); color: var(--beet-deep); }
 .shelf { display: grid; gap: 1.1rem; }
 .shelf header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
@@ -151,8 +179,11 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .shelf header p { color: var(--quiet); }
 .shelf header a { color: inherit; font-size: 0.85rem; }
 .only { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; }
+.only button, .asks button { background: color-mix(in srgb, var(--card) 80%, transparent); }
 .only button { min-height: 44px; padding: 0.3rem 1rem; border: 1.5px solid var(--beet-edge); border-radius: 99px; color: var(--beet-deep); font-weight: 600; font-size: 0.95rem; }
 .only button[aria-pressed="true"] { background: var(--button); border-color: var(--button); color: #fff; }
+.ideas .asks { max-width: 40rem; }
+.ideas .asks button { background: var(--card); }
 .asks { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .asks button { min-height: 44px; padding: 0.4rem 1.1rem; border: 1.5px solid var(--beet-edge); border-radius: 99px; color: var(--beet-deep); font-weight: 600; text-align: left; }
 .asks button:hover { background: var(--beet-soft); }
@@ -161,7 +192,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .dishes { display: grid; }
 .dishes li { display: grid; grid-template-columns: 5rem minmax(0, 1fr) auto; gap: 0 1.1rem; align-items: center; padding: 0.7rem 0; border-top: 1.5px solid var(--steel); }
 .dishes li:first-child { border-top: 0; padding-top: 0; }
-.dishes .dish-art { width: 5rem; }
+.dishes .dish { width: 5rem; }
 .dishes h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.45rem; }
 .dishes em { padding: 0.1rem 0.6rem; border-radius: 99px; background: var(--steel); font-size: 0.8rem; font-style: normal; font-weight: 600; }
 .dishes em::first-letter { text-transform: uppercase; }
@@ -180,21 +211,22 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .dishes li > p { grid-column: 2 / -1; }
 
 /* The same dishes on the home screen, where the picture comes first. */
-.cards { grid-template-columns: repeat(auto-fill, minmax(11.2rem, 1fr)); gap: 1rem; }
-.cards li, .cards li:first-child { display: flex; flex-direction: column; align-items: stretch; gap: 0.7rem; position: relative; padding: 1.1rem 1rem 1rem; border: 0; border-radius: 20px; background: var(--steel-light); }
-.cards .dish-art { width: 8.6rem; margin-inline: auto; filter: drop-shadow(0 8px 7px var(--shade)); transition: transform 0.2s ease-out; }
-.cards li:hover .dish-art { transform: rotate(-6deg); }
+.cards { grid-template-columns: repeat(auto-fill, minmax(11.6rem, 1fr)); gap: 5.4rem 1rem; padding-top: 4.4rem; }
+.cards li, .cards li:first-child { display: flex; flex-direction: column; align-items: stretch; gap: 0.7rem; position: relative; padding: 0 1rem 1rem; border: 0; border-radius: 22px; background: var(--card); }
+/* The plate stands half above its card, like a dish set down on a mat. */
+.cards .dish { width: 10rem; margin: -4.4rem auto 0; transition: transform 0.2s ease-out; }
+.cards li:hover .dish { transform: rotate(-6deg) scale(1.03); }
 .cards .about { display: grid; gap: 0.25rem; align-content: start; flex: 1; }
 .cards .buy { justify-content: space-between; }
 .cards .buy .add, .cards .buy .stepper { width: 6.2rem; }
 .cards h3 { flex-wrap: nowrap; align-items: flex-start; }
 .cards h3 .vegmark { margin-top: 0.1em; }
-.cards em { position: absolute; top: 0.8rem; left: 0.8rem; background: var(--ink); color: var(--paper); }
+.cards em { position: absolute; top: 4rem; left: 50%; translate: -50%; white-space: nowrap; background: var(--turmeric); color: #2a1420; }
 .cards li > p { font-size: 0.95rem; }
-.waiting li { min-height: 21rem; animation: waiting 1.4s ease-in-out infinite alternate; }
+.waiting li { min-height: 16rem; animation: waiting 1.4s ease-in-out infinite alternate; }
 @keyframes waiting { to { opacity: 0.45; } }
 
-.summary { display: grid; gap: 0.8rem; max-width: 30rem; padding: 1.4rem 1.5rem; background: var(--steel-light); border-radius: 18px; }
+.summary { display: grid; gap: 0.8rem; max-width: 30rem; padding: 1.4rem 1.5rem; background: var(--card); border-radius: 18px; }
 .summary h2 { font-size: 1.15rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; align-items: center; }
 .now { font-size: 1.7rem; font-weight: 700; line-height: 1.15; }
@@ -214,7 +246,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .round { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; color: var(--beet); }
 .round[aria-pressed="true"], .send { background: var(--button); color: #fff; }
 
-.counter { min-height: 0; overflow-y: auto; padding: clamp(1.25rem, 2.5vw, 2.5rem); background: var(--steel); }
+.counter { min-height: 0; overflow-y: auto; padding: clamp(1.25rem, 2.5vw, 2.5rem); background: light-dark(var(--steel), #ffffff08); }
 .panel { display: grid; gap: 0.9rem; max-width: 27rem; margin-inline: auto; }
 .panel .thali { margin-bottom: 0.8rem; }
 .panel .secondary { background: var(--paper); }
@@ -231,16 +263,22 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .share .link { justify-self: start; }
 
 .welcome { min-height: 100dvh; display: grid; grid-template-columns: 1.25fr 1fr; }
-.pitch { position: sticky; top: 0; height: 100dvh; background: var(--steel); padding: clamp(1.5rem, 3.5vw, 3.5rem); display: grid; grid-template-rows: auto auto auto 1fr; gap: clamp(1.25rem, 3vh, 2.5rem); overflow: hidden; }
+.pitch { position: sticky; top: 0; height: 100dvh; background: radial-gradient(80% 70% at 30% 75%, var(--light), transparent), var(--table); padding: clamp(1.5rem, 3.5vw, 3.5rem); display: grid; grid-template-rows: auto auto auto 1fr; gap: clamp(1.25rem, 3vh, 2.5rem); overflow: hidden; }
 .pitch h1 { font-size: clamp(2.3rem, 4.6vw, 4.6rem); max-width: 15ch; }
+.pitch > :not(.table) { position: relative; z-index: 1; }
+.pitch .table { height: 100%; mask: none; background: none; }
+.pitch .table span:nth-child(1) { left: 98%; top: 13%; width: 16rem; }
+.pitch .table span:nth-child(2) { left: 92%; top: 43%; width: 11rem; }
+.pitch .table span:nth-child(3) { left: 74%; top: -1%; width: 9rem; }
 .promise { max-width: 34ch; font-size: 1.25rem; line-height: 1.35; }
 .scene { align-self: end; width: 100%; max-width: 56rem; display: grid; grid-template: 1fr auto auto auto 1fr / 1.15fr 1fr; gap: 0.7rem clamp(1rem, 2vw, 2rem); justify-items: start; }
-.scene .thali { grid-row: 1 / 6; max-width: min(100%, 37vh); align-self: center; }
+.scene .thali { grid-row: 1 / 6; max-width: min(100%, 40vh); align-self: center; }
 .scene p { grid-column: 2; max-width: 100%; margin: 0; padding: 0.8rem 1.15rem; line-height: 1.35; animation: land 0.35s 0.3s ease-out both; }
 .scene .mine { grid-row: 2; background: var(--ink); color: var(--paper); }
 .scene .safety { grid-row: 3; padding-block: 0.5rem; animation-delay: 1s; }
 .scene .reply { grid-row: 4; background: var(--paper); border-radius: 20px 20px 20px 5px; animation-delay: 1.7s; }
 .scene .served:first-of-type { animation: land 0.35s 1.7s ease-out both; }
+.welcome { background: var(--card); }
 .entry { padding: clamp(1.5rem, 5vw, 4.5rem); display: grid; align-content: center; gap: 0.75rem; width: 100%; max-width: 36rem; margin-inline: auto; }
 .guests { display: grid; margin-bottom: 0.6rem; }
 .guests legend { font-weight: 400; margin-bottom: 1rem; }
@@ -264,12 +302,22 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .account h2:not(:first-child) { margin-top: 1.5rem; }
 .history { display: grid; gap: 1.1rem; }
 .history li { display: grid; grid-template-columns: 3.4rem 1fr auto; gap: 0 1rem; align-items: center; }
-.history .dish-art { grid-row: span 2; }
+.history .dish { grid-row: span 2; }
 .history span { color: var(--quiet); font-size: 0.95rem; }
 .token { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; padding: 0.6rem 1rem; background: var(--steel-light); border-radius: 10px; }
 .token code { display: block; font-size: 1em; font-weight: 700; user-select: all; }
 
 @media (max-width: 1300px) { .knows .place { display: none; } }
+/* A small laptop or a tablet on its side: only the plates in the corner, clear of the words. */
+@media (min-width: 900.02px) and (max-width: 1200px) {
+  .table span:nth-child(1) { left: 99%; top: 27%; width: 11rem; }
+  .table span:nth-child(2) { left: 84%; top: 2%; width: 9rem; }
+  .table span:nth-child(n + 3) { display: none; }
+  .pitch .table span:nth-child(1) { left: 100%; top: 10%; width: 12rem; }
+  .pitch .table span:nth-child(2) { left: 101%; top: 40%; width: 7.5rem; }
+  .promise { max-width: 17rem; }
+}
+
 @media (max-width: 900px) {
   :root { font-size: 106.25%; }
   .welcome, .account main { grid-template-columns: 1fr; }
@@ -298,16 +346,25 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   .talk { grid-template-columns: minmax(0, 1fr); }
   .fresh { display: grid; grid-template-rows: minmax(0, 1fr) auto; padding-bottom: 0; overflow: hidden; }
   .fresh .composer { position: static; grid-row: 2; padding-block: 0.5rem 0.75rem; background: none; }
-  .home { display: block; min-width: 0; overflow-y: auto; }
-  .home > h1 { padding-block: 1.2rem 0.9rem; }
+  .home { display: block; position: relative; min-width: 0; overflow-y: auto; }
+  /* There is no room beside the question, so the plates move above it. */
+  .home > h1 { padding-block: 8.2rem 0.9rem; }
+  .home > h1 span { max-width: none; font-size: 2.1rem; }
+  .table { height: 11.5rem; mask: linear-gradient(#000 70%, transparent); background: none; }
+  .table span:nth-child(1) { left: 24%; top: 21%; width: 9.5rem; }
+  .table span:nth-child(2) { left: 64%; top: 28%; width: 8.4rem; }
+  .table span:nth-child(3) { left: 97%; top: 10%; width: 8.4rem; }
+  .table span:nth-child(4) { left: 45%; top: -10%; width: 6rem; }
+  .table span:nth-child(5) { left: -3%; top: 66%; width: 5.5rem; }
+  .pitch .table span:nth-child(1) { left: 90%; top: 1%; width: 9.5rem; }
+  .pitch .table span:nth-child(n + 2) { display: none; }
   .ideas { gap: 1.2rem; padding-bottom: 1.5rem; }
   .kitchens { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 5.2rem; overflow-x: auto; margin-inline: calc(-1 * clamp(1rem, 3vw, 2.5rem)); padding-inline: clamp(1rem, 3vw, 2.5rem); scrollbar-width: none; }
-  .kitchens .dish-art { max-width: 4.2rem; }
+  .kitchens .dish { max-width: 4.6rem; }
   .only { margin-left: 0; gap: 0.35rem; justify-content: space-between; }
   .only button { padding-inline: 0.6rem; font-size: 0.88rem; }
-  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4.6rem 0.7rem; padding-top: 3.8rem; }
   .cards li, .cards li:first-child { padding: 0.9rem 0.8rem; }
-  .cards .dish-art { width: 6.4rem; }
   .cards .buy { display: grid; grid-template-columns: 1fr; gap: 0.5rem; }
   .cards .facts { gap: 0 0.6rem; }
   .cards .facts > span:nth-last-child(n + 2) { min-width: 0; }
@@ -316,7 +373,10 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   .genie .asks, .ideas .asks { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * clamp(1rem, 3vw, 2.5rem)); padding-inline: clamp(1rem, 3vw, 2.5rem); scrollbar-width: none; }
   .genie .asks button, .ideas .asks button { white-space: nowrap; }
   .dishes li { grid-template-columns: 4.4rem minmax(0, 1fr); gap: 0 0.9rem; align-items: start; }
-  .dishes .dish-art { width: 4.4rem; }
+  .dishes .dish { width: 4.4rem; }
+  .cards .dish { width: 8.6rem; margin-top: -3.8rem; }
+  .cards em { top: 3.9rem; }
   .buy { grid-column: 2; justify-content: space-between; }
+  .cards .buy { justify-content: stretch; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

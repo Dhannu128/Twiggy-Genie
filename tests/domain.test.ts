@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { photoOf } from "@/components/DishPhoto";
 import { travelMinutes } from "@/lib/domain/eta";
 import { momentFor } from "@/lib/domain/moment";
 import { canCancel, currentStatus, timeline } from "@/lib/domain/order-status";
@@ -7,6 +9,10 @@ import { allowToolCall } from "@/lib/services/rate-limit";
 import dishes from "../data/dishes.json";
 
 const dish = { name: "Test dish", vegType: "veg" as const, jainFriendly: false, allergens: [] };
+
+it("has a photo for every dish", () => {
+  expect(dishes.map((d) => photoOf(d.name)).filter((photo) => !existsSync(`public${photo}`))).toEqual([]);
+});
 
 describe("diet and allergy rules", () => {
   it.each([

@@ -3,8 +3,9 @@ import { CloudRain, Moon, ShieldCheck, Snowflake, Sun, Sunrise, Sunset, type Luc
 import { useCallback, useEffect, useState } from "react";
 import type { Sky } from "@/lib/domain/moment";
 import { api, type Cart, type HomePicks } from "./api";
-import { DishArt } from "./DishArt";
+import { DishPhoto } from "./DishPhoto";
 import { DishRows, type OnChange } from "./DishRows";
+import { Table } from "./Table";
 
 /** Every cuisine in the catalogue, with one of its dishes as the picture. */
 const KITCHENS = [
@@ -36,10 +37,11 @@ export function Home({ starters, limits, cart, busy, onSay, onChange }: Props) {
   const left = picks ? picks.hidden_for_safety.allergen + picks.hidden_for_safety.diet : 0;
   return (
     <section className="ideas" aria-label="Ideas">
+      <Table dishes={picks && picks.dishes.map((d) => d.name)} sky={picks?.sky} />
       <ul className="asks">{starters.map((s) => <li key={s}><button disabled={busy} onClick={() => onSay(s)}>{s}</button></li>)}</ul>
       <ul className="kitchens" aria-label="Kitchens">
         {KITCHENS.filter(([name]) => !picks || picks.kitchens.includes(name)).map(([name, dish]) => (
-          <li key={name}><button aria-pressed={kitchen === name} onClick={() => setKitchen(kitchen === name ? "" : name)}><DishArt name={dish} />{name}</button></li>
+          <li key={name}><button aria-pressed={kitchen === name} onClick={() => setKitchen(kitchen === name ? "" : name)}><DishPhoto name={dish} />{name}</button></li>
         ))}
       </ul>
       <div className="shelf">
@@ -55,6 +57,7 @@ export function Home({ starters, limits, cart, busy, onSay, onChange }: Props) {
         {picks && picks.dishes.length > 0 && <DishRows cards dishes={picks.dishes} cart={cart} busy={busy} onChange={onChange} />}
         {picks && picks.dishes.length === 0 && <p>Nothing open near you fits that. Take one filter off, or ask Genie for something close to it.</p>}
         {left > 0 && <p className="safety"><ShieldCheck aria-hidden="true" /><span>{left} {left === 1 ? "dish" : "dishes"} left out for you: {limits}.</span></p>}
+        <p className="hint">Photos show the kind of dish, not the exact plate. <a href="/dishes/CREDITS.md">Photo credits</a></p>
       </div>
     </section>
   );
