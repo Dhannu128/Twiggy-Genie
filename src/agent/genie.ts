@@ -1,10 +1,12 @@
 import { createMCPClient } from "@ai-sdk/mcp";
-import { isStepCount, streamText, type ModelMessage, type StepResult, type ToolSet } from "ai";
+import { isStepCount, streamText, type ModelMessage, type StepResult, type ToolSet, type UIMessage } from "ai";
 import type { CurrentUser } from "@/lib/services/auth";
 import { getFavourites } from "@/lib/services/favourites";
 import { dietInput } from "@/lib/services/profile-input";
+import { getWeather } from "@/lib/services/weather";
 import { handleMcp } from "@/mcp/handler";
 import { isClearYes } from "./affirmation";
+import { answerButton, type Pressed } from "./buttons";
 import type { Model } from "./model";
 import { buildPrompt } from "./prompt";
 import type { StatedRules } from "./stated-rules";
@@ -93,16 +95,30 @@ function mustAnswer(steps: StepResult<ToolSet, any>[]): boolean {
   return steps.length >= MAX_STEPS - 1 || (refused !== null && refused === refusals(steps.at(-2)));
 }
 
-export async function runGenie(input: {
-  user: CurrentUser; token: string; model: Model; messages: ModelMessage[]; lastUserMessage: string;
-  limit: number | null; stated?: StatedRules; abortSignal?: AbortSignal;
-}) {
-  const [client, favourites] = await Promise.all([connect(input.token), getFavourites(input.user.id)]);
+interface Said { token: string; lastUserMessage: string; limit: number | null; stated?: StatedRules }
+
+/** The eight MCP tools with Genie's own checks around them. The caller closes the connection. */
+async function guardedTools({ token, lastUserMessage, limit, stated }: Said) {
+  const client = await connect(token);
   try {
-    const tools = guardTools(await client.tools() as ToolSet, input.lastUserMessage, input.limit, input.stated ?? { allergens: [], diet: null });
+    return { client, tools: guardTools(await client.tools() as ToolSet, lastUserMessage, limit, stated ?? { allergens: [], diet: null }) };
+  } catch (error) {
+    await client.close();
+    throw error;
+  }
+}
+
+export async function runButton(pressed: Pressed, history: UIMessage[], said: Said) {
+  const { client, tools } = await guardedTools(said);
+  return answerButton(pressed, history, tools, () => client.close());
+}
+
+export async function runGenie(input: Said & { user: CurrentUser; model: Model; messages: ModelMessage[]; abortSignal?: AbortSignal }) {
+  const [{ client, tools }, favourites, weather] = await Promise.all([guardedTools(input), getFavourites(input.user.id), getWeather(input.user.profile)]);
+  try {
     return streamText({
       model: input.model,
-      instructions: buildPrompt(input.user, favourites),
+      instructions: buildPrompt(input.user, favourites, weather),
       messages: input.messages,
       tools,
       stopWhen: isStepCount(MAX_STEPS),

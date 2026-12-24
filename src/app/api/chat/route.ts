@@ -2,7 +2,8 @@ import {
   convertToModelMessages, createUIMessageStreamResponse, toUIMessageStream, type TextStreamPart, type ToolSet, type UIMessage,
 } from "ai";
 import { z } from "zod";
-import { runGenie } from "@/agent/genie";
+import { pressedInput } from "@/agent/buttons";
+import { runButton, runGenie } from "@/agent/genie";
 import { getModel } from "@/agent/model";
 import { statedLimit } from "@/agent/spending-limit";
 import { statedRules } from "@/agent/stated-rules";
@@ -19,12 +20,14 @@ const MAX_MESSAGE_LENGTH = 1000;
 // depends on it: identity, limits and confirmation ids are all checked on the server.
 const body = z.object({
   messages: z.array(z.looseObject({ id: z.string(), role: z.enum(["user", "assistant"]), parts: z.array(z.looseObject({ type: z.string() })) })).min(1).max(200),
+  pressed: pressedInput.optional(),
 });
 
 export const POST = route(async (request) => {
   const user = await requireUser(request);
   const token = (await readSessionToken()) ?? request.headers.get("authorization")!.slice(7);
-  const everything = (await readBody(request, body)).messages as unknown as UIMessage[];
+  const { messages, pressed } = await readBody(request, body);
+  const everything = messages as unknown as UIMessage[];
   const history = everything.slice(-MAX_HISTORY);
 
   const last = history.at(-1)!;
@@ -35,6 +38,12 @@ export const POST = route(async (request) => {
   // A cut can leave the history starting with a reply. Models expect the user first.
   while (history[0]!.role !== "user") history.shift();
 
+  const said = { token, lastUserMessage, limit: statedLimit(everything), stated: statedRules(everything) };
+  if (pressed) {
+    await claimChatTurn(user.id);
+    return createUIMessageStreamResponse({ stream: await runButton(pressed, history, said) });
+  }
+
   // Read by the eval script. A backup model may answer any step.
   const answeredBy = new Set<string>();
   const model = getModel((modelId) => answeredBy.add(modelId));
@@ -42,7 +51,7 @@ export const POST = route(async (request) => {
   await claimChatTurn(user.id);
 
   const result = await runGenie({
-    user, token, model, lastUserMessage, limit: statedLimit(everything), stated: statedRules(everything), abortSignal: request.signal,
+    ...said, user, model, abortSignal: request.signal,
     messages: await convertToModelMessages(history, { ignoreIncompleteToolCalls: true }),
   });
   // A time limit ends the stream like a click on Stop does. Nobody clicked, so the user gets the error text below.

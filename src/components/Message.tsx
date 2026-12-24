@@ -3,10 +3,14 @@ import { getToolName, isToolUIPart, type UIMessage } from "ai";
 import { ChevronDown, ShieldCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import Markdown from "react-markdown";
+import type { Pressed } from "@/agent/buttons";
 import { rupees, type Cart, type Menu, type Preview, type Search, type TrackedOrder } from "./api";
 import { DishRows, type CartChange, type OnChange } from "./DishRows";
 import { OrderTracker } from "./OrderTracker";
 import { VegMark } from "./VegMark";
+
+/** What a tap says in the chat. Buttons with one fixed meaning also name it, and then no model is needed. */
+export type Say = (text: string, pressed?: Pressed) => void;
 
 type ToolPart = Extract<UIMessage["parts"][number], { toolCallId: string }>;
 interface McpOutput { isError?: boolean; structuredContent?: any; content?: { text?: string }[] }
@@ -101,7 +105,7 @@ const sameOrder = (preview: Preview, cart: Cart | null) => {
 /** "8:45 pm" for a delivery that many minutes from now. */
 const clock = (minutes: number) => new Date(Date.now() + minutes * 60_000).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 
-function Summary({ preview, cart, limits, onSay, active }: { preview: Preview; cart: Cart | null; limits: string; onSay: (text: string) => void; active: boolean }) {
+function Summary({ preview, cart, limits, onSay, active }: { preview: Preview; cart: Cart | null; limits: string; onSay: Say; active: boolean }) {
   return (
     <div className="summary">
       <h2>{preview.restaurant!.name}</h2>
@@ -111,24 +115,24 @@ function Summary({ preview, cart, limits, onSay, active }: { preview: Preview; c
       <p className="total"><span>Total to pay</span><b>{rupees(preview.total)}</b></p>
       <p>That is all you pay. There is no delivery or service fee.</p>
       <p>{active ? `Arrives by about ${clock(preview.eta_minutes!)}` : `About ${preview.eta_minutes} minutes`}, at {preview.delivery_address}</p>
-      <Safe>Every dish checked: {limits}</Safe>
+      <Safe>Checked on the menu: {limits}</Safe>
       {preview.needs_second_confirmation && <p className="caution">This is above ₹2,000, so Genie will ask you once more before ordering.</p>}
       {active && (sameOrder(preview, cart) ? <Yes total={preview.total} onSay={onSay} /> : (
-        <><p className="caution">Your thali has changed since this summary.</p><p className="actions"><button className="primary" onClick={() => onSay("Show me the order summary")}>Review order</button></p></>
+        <><p className="caution">Your thali has changed since this summary.</p><p className="actions"><button className="primary" onClick={() => onSay("Show me the order summary", "review")}>Review order</button></p></>
       ))}
     </div>
   );
 }
 
-const Yes = ({ total, onSay }: { total: number; onSay: (text: string) => void }) => (
+const Yes = ({ total, onSay }: { total: number; onSay: Say }) => (
   <p className="actions">
-    <button className="primary" onClick={() => onSay("Yes, place the order")}>Place order for {rupees(total)}</button>
+    <button className="primary" onClick={() => onSay("Yes, place the order", "place")}>Place order for {rupees(total)}</button>
     <button className="link" onClick={() => onSay("No, not yet")}>Not yet</button>
   </p>
 );
 
 /** The next things people usually ask, so nobody has to guess what Genie understands. */
-const NextAsks = ({ asks, onSay }: { asks: string[]; onSay: (text: string) => void }) => (
+const NextAsks = ({ asks, onSay }: { asks: string[]; onSay: Say }) => (
   <ul className="asks" aria-label="Suggested replies">{asks.map((a) => <li key={a}><button onClick={() => onSay(a)}>{a}</button></li>)}</ul>
 );
 
@@ -153,7 +157,7 @@ export function awaitsYes(message: UIMessage | undefined, cart: Cart | null) {
 
 interface Props {
   message: UIMessage; active: boolean; busy: boolean; cart: Cart | null; orders: TrackedOrder[]; limits: string;
-  onSay: (text: string) => void; onCancel: (id: string) => Promise<void>; onChange: (change: CartChange & { avoid_allergens?: string[]; diet?: string }) => Promise<void>;
+  onSay: Say; onCancel: (id: string) => Promise<void>; onChange: (change: CartChange & { avoid_allergens?: string[]; diet?: string }) => Promise<void>;
 }
 
 export function Message({ message, active, busy, cart, orders, limits, onSay, onCancel, onChange }: Props) {
@@ -171,7 +175,7 @@ export function Message({ message, active, busy, cart, orders, limits, onSay, on
   const { avoid_allergens, diet } = (found?.input ?? {}) as { avoid_allergens?: string[]; diet?: string };
 
   const asks = order ? ["Find me something sweet too"]
-    : preview ? preview.items.length > 1 ? ["Add something sweet"] : [...(preview.items[0]!.quantity === 1 ? ["Make it two"] : []), "Swap it for something milder"]
+    : preview ? preview.items.length > 1 ? ["Add something sweet"] : [...(preview.items[0]!.quantity === 1 ? ["Make it two"] : []), ...(preview.items[0]!.spice_level > 1 ? ["Swap it for something milder"] : ["What goes well with it?"])]
     : search?.restaurants.length ? ["Something cheaper", "Something milder", "What arrives fastest?"] : [];
 
   return (

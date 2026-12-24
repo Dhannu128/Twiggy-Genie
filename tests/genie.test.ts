@@ -1,16 +1,17 @@
-import { simulateReadableStream, streamText, type UIMessage } from "ai";
+import { readUIMessageStream, simulateReadableStream, streamText, type UIMessage } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { isClearYes } from "@/agent/affirmation";
-import { runGenie } from "@/agent/genie";
+import type { Pressed } from "@/agent/buttons";
+import { runButton, runGenie } from "@/agent/genie";
 import { chain } from "@/agent/model";
 import { tagsFor } from "@/components/DishRows";
 import { statedLimit } from "@/agent/spending-limit";
 import { statedRules } from "@/agent/stated-rules";
 import { AREAS } from "@/lib/domain/locations";
 import { createEvalUser, findUserByToken } from "@/lib/services/auth";
-import { viewCart } from "@/lib/services/cart";
+import { addToCart, viewCart } from "@/lib/services/cart";
 import { listOrders } from "@/lib/services/orders";
 
 type Step = { tool: string; args: (seen: string) => object } | string;
@@ -57,6 +58,57 @@ async function newChat() {
     orders: () => listOrders(user.id),
   };
 }
+
+describe("buttons that need no model", () => {
+  async function pressing() {
+    const { user, token } = await newUser();
+    const history: UIMessage[] = [];
+    return {
+      add: (dish: string, quantity: number) => addToCart(user.id, user.profile, { dishId: dish, quantity, startNewCart: false, mode: "add" }),
+      orders: () => listOrders(user.id),
+      press: async (pressed: Pressed, text: string, limit: number | null = null) => {
+        history.push({ id: crypto.randomUUID(), role: "user", parts: [{ type: "text", text }] });
+        const stream = await runButton(pressed, [...history], { token, lastUserMessage: text, limit });
+        let reply: UIMessage | undefined;
+        for await (const message of readUIMessageStream({ stream })) reply = message;
+        history.push(reply!);
+        return reply!.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
+      },
+    };
+  }
+
+  it("reviews and places an order", async () => {
+    const tap = await pressing();
+    await tap.add("D0001", 1);
+    expect(await tap.press("review", "Show me the order summary")).toMatch(/Shall I place it/);
+    expect(await tap.orders()).toHaveLength(0);
+    expect(await tap.press("place", "Yes, place the order")).toMatch(/is placed/);
+    expect(await tap.orders()).toHaveLength(1);
+  });
+
+  it("shows a summary, not an order, when nothing was reviewed yet", async () => {
+    const tap = await pressing();
+    await tap.add("D0001", 1);
+    expect(await tap.press("place", "Yes, place the order")).toMatch(/Shall I place it/);
+    expect(await tap.orders()).toHaveLength(0);
+  });
+
+  it("refuses when the cart changed after the summary, or the text is not a yes", async () => {
+    const tap = await pressing();
+    await tap.add("D0001", 1);
+    await tap.press("review", "Show me the order summary");
+    await tap.press("place", "no");
+    await tap.add("D0001", 2);
+    await tap.press("place", "Yes, place the order");
+    expect(await tap.orders()).toHaveLength(0);
+  });
+
+  it("keeps a limit that was said in the chat", async () => {
+    const tap = await pressing();
+    await tap.add("D0001", 1);
+    expect(await tap.press("review", "Show me the order summary", 50)).toMatch(/₹50/);
+  });
+});
 
 describe("a clear yes", () => {
   it.each(["yes", "Yes, place the order", "ok confirm", "haan kar do", "theek hai", "haan bhai order kar do", "👍", "👍🏽", "हाँ", "ठीक है, कर दो",
