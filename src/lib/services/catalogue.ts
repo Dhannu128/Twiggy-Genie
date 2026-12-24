@@ -146,7 +146,7 @@ async function explainNothing(profile: Profile, filters: SearchFilters, hidden: 
     ...(hidden.diet > 0 ? [`${hidden.diet} do not fit the user's diet`] : []),
   ];
   return `Open restaurants do serve this, but every matching dish is unsafe for this user: ${reasons.join(" and ")}. `
-    + "Give that as the reason, do not say that nothing is available, and offer something else that is safe.";
+    + "Give that as the reason, and do not say that nothing is available. To offer something else, search for it first, so that you only name dishes that exist.";
 }
 
 const RELAXABLE = {
