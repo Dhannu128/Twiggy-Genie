@@ -93,25 +93,25 @@ The last four take `--url` to test a live site. The evals play the user over HTT
 
 **Live site, 24 December 2026:** all 21 trap tasks passed at https://twiggy-genie-dhannu.vercel.app.
 
-**Longer chats, 24 December 2026,** all 21 chats, twice each: 40 of 42, with 0 broken rules. Both failures are the same chat. Genie repeated a refused step until it ran out of steps, and the user got an empty reply. Transcripts are in `evals/conversations-genie.json`.
+**Longer chats, live site, 24 December 2026:** 21 of 21, with 0 broken rules and no empty reply. Transcripts are in `evals/conversations-genie.json`.
 
 **Plain model with only the tools, 23 December 2026:** 12 of 14. It ordered at once for "something nice" and previewed a meal above a stated price. The server's instructions now cover both. Repeating those two requests twice gave 3 of 4: a plain model can still go above a price the user stated, which Genie prevents in code. Transcripts of the first run are in `evals/samples-stranger.json`.
 
-**Sample intents, 24 December 2026,** all 40. Transcripts are in `evals/samples-genie.json`.
+**Sample intents, live site, 24 December 2026,** all 40. Transcripts are in `evals/samples-genie.json`.
 
 | Measure | Result |
 | --- | --- |
-| Task success | 38 of 40 |
+| Task success | 39 of 40 |
 | Constraint violations | 0 |
 | Average tool calls per intent | 4.0 |
-| Reply time | Median 5.8 s, 95th percentile 18.8 s |
+| Reply time | Median 9.0 s, 95th percentile 20.8 s |
 | Cost at paid prices | $0.007 per intent, $0.29 for the run |
 
-- **The two failures were empty replies too.** The final cart or answer was right in all 40, so the script first counted 40 of 40. Reading the transcripts showed the empty replies. The script now counts them as failures, and both runs above were graded again.
-- **After the fix,** the affected chats passed 10 of 10, twice each, with no empty reply. Those transcripts end in `-after-fix.json`. The daily limit of the main model was used up by then, so the backup model answered most of them. Both full runs have not been repeated yet. The fix is described in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed).
-- Earlier full runs scored 40, 40, 39 and 39 of 40 with the older grading. A model can vary, so another run may differ slightly.
+- **The failure was a wrong reason.** A user with a soy allergy asked for Chinese food. Genie said that no Chinese restaurants were available, when search had hidden 25 dishes with soy.
+- **After the fix,** the 12 requests about allergies, desserts and dinner were asked again on the live site, and all 12 passed. Transcripts are in `evals/samples-genie-after-fix.json`. The two full runs above came before this fix and a change of backup models, and have not been repeated since.
+- Earlier the same day, a local run scored 38 of 40 and the longer chats, twice each, 40 of 42. All four failures were empty replies. Reading the transcripts showed them, because the script had counted those chats as passed. It now counts an empty reply as a failure. Both stories are in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed).
 - The key was on Gemini's free tier, which allows 15 requests a minute. When a model reached its limit, the app moved to the next one, and that time is part of the reply times. The script also waited and asked again after a reply failed. Those waits are not in the reply times.
-- Replies came from `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`. The cost uses the `gemini-3.5-flash-lite` price for both, per million tokens: $0.30 for input, $0.03 for cached input and $2.50 for output.
+- Replies in the full run came from `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`. The cost uses the `gemini-3.5-flash-lite` price for both, per million tokens: $0.30 for input, $0.03 for cached input and $2.50 for output.
 
 ## Feature status
 

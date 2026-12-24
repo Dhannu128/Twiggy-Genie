@@ -136,13 +136,13 @@ Free Gemini quotas are counted per model, 15 requests a minute when we tested. `
 
 **A backup that was never asked.** In the live run, Gemini twice accepted a request and then reported high demand inside the stream. The backup models only took over when the request itself failed, so the user was told to try again. `src/agent/model.ts` now holds the stream back until the first words or tool call, so every failure before that point goes to the next model. The same evening, both light models were overloaded at once and the third, `gemini-3.8-flash`, gave no answer in 45 seconds. Timing the available models led to two other backups, `gemini-3-flash-preview` and `gemini-3.6-flash`.
 
-**The wrong reason.** The one failure of the full live run: a user with a soy allergy asked for Chinese food, and Genie said that no Chinese restaurants were available. Search had hidden 25 dishes with soy and returned only the count, which the model overlooked. An empty search now says in words that every match is unsafe and that this is the reason to give. The same run showed replies such as "I relaxed the query filter", so the prompt now asks for everyday words, and search ignores "breakfast", "lunch" and "dinner", which no dish carries.
+**The wrong reason.** The one failure of the full live run: a user with a soy allergy asked for Chinese food, and Genie said that no Chinese restaurants were available. Search had hidden 25 dishes with soy and returned only the count, which the model overlooked. An empty search now says in words that every match is unsafe and that this is the reason to give. When these requests were repeated, Genie gave the right reason, but twice offered a chicken fried rice that no menu has. The message now also says to search before naming another dish. The same run showed replies such as "I relaxed the query filter", so the prompt now asks for everyday words, and search ignores "breakfast", "lunch" and "dinner", which no dish carries.
 
 **What a plain model showed.** Without Genie's prompt, a model ordered at once for "something nice", and previewed a ₹399 meal after "a dessert under 150". The server's own instructions now cover both. The limit remains the client's job there, because the server never sees the chat.
 
 **What else the transcripts showed.** Two more problems came from intents that had passed:
 
-- Genie sent `query: "spicy"`, and no dish has that word in its name. The empty result gave no reason, so it retried blindly, up to four times. Search now reads such words as filters, and an empty result names the filter to relax. This helps every MCP client.
+- Genie sent `query: "spicy"`, and no dish has that word in its name. The empty result gave no reason, so it retried blindly, up to four times. Search now reads such words as filters, in Hinglish too (`teekha veg khana`), and an empty result names the filter to relax. This helps every MCP client.
 - Genie passed the user's usual budget as a hard limit, so its own preview was refused. The prompt now separates the usual budget from a total the user states.
 
 ## Trade-offs
