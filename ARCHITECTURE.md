@@ -115,7 +115,7 @@ Free Gemini quotas are counted per model, 15 requests a minute when we tested. `
 ## Hosting
 
 - **Where:** Vercel functions and a Neon Postgres, both in Singapore. One order makes several database calls, so the two must sit next to each other. Neon has no region in India.
-- **Release:** GitHub runs the type check, the tests on both databases, the build and the 20 trap tasks. Only if all pass does the same workflow deploy.
+- **Release:** Vercel publishes every push to `main`. GitHub runs the type check, the tests on both databases, the build and the 20 trap tasks on the same push.
 - **A database that sleeps:** Neon's free plan pauses after five quiet minutes and drops open connections. An unhandled drop stops a Node process, so the pool listens for it and reconnects on the next query (`src/db/index.ts`, tested in `tests/db.test.ts`). `attachDatabasePool` closes idle connections before Vercel pauses a function.
 
 ## What the evals changed
