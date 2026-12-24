@@ -112,6 +112,12 @@ The friend's page never shows the host's address, budget, diet or allergies. The
 
 Free Gemini quotas are counted per model, 15 requests a minute when we tested. `src/agent/model.ts` tries a list of models in order and moves on if one fails or has not started to answer in 12 seconds. A whole reply may take 50 seconds, and a silence of 15 seconds inside it ends it with a clear message. The rules do not change with the model, because they are on the server.
 
+## Hosting
+
+- **Where:** Vercel functions and a Neon Postgres, both in Singapore. One order makes several database calls, so the two must sit next to each other. Neon has no region in India.
+- **Release:** GitHub runs the type check, the tests on both databases, the build and the 20 trap tasks. Only if all pass does the same workflow deploy.
+- **A database that sleeps:** Neon's free plan pauses after five quiet minutes and drops open connections. An unhandled drop stops a Node process, so the pool listens for it and reconnects on the next query (`src/db/index.ts`, tested in `tests/db.test.ts`). `attachDatabasePool` closes idle connections before Vercel pauses a function.
+
 ## What the evals changed
 
 **The failure.** For "something nice", Genie searched and listed restaurants when it should have asked a question. Two lines in the prompt disagreed: one said to ask about vague requests, and another said "suggest something" was enough to act on. The second line was replaced with a clear rule and an example question.

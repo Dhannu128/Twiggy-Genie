@@ -11,7 +11,14 @@ const MIGRATIONS = path.join(process.cwd(), "drizzle");
 async function connectPostgres(url: string): Promise<Db> {
   const { Pool } = await import("pg");
   const { drizzle } = await import("drizzle-orm/node-postgres");
-  return drizzle(new Pool({ connectionString: url, max: 5 }), { schema }) as unknown as Db;
+  const { attachDatabasePool } = await import("@vercel/functions");
+  const pool = new Pool({ connectionString: url, max: 5, idleTimeoutMillis: 5_000 });
+  // The hosted database sleeps when nobody is ordering, and drops open connections when it does.
+  // Without this listener, one dropped connection would stop the whole app. The pool opens a new one by itself.
+  pool.on("error", (error) => console.warn("A database connection was dropped:", error.message));
+  // On Vercel, this closes idle connections before a quiet function is paused. Elsewhere it changes nothing.
+  attachDatabasePool(pool);
+  return drizzle(pool, { schema }) as unknown as Db;
 }
 
 /** Embedded Postgres for local work and tests. It sets itself up, so `npm run dev` just works. */

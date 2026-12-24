@@ -14,6 +14,17 @@ npm test
 
 To use a real Postgres, copy `.env.example` to `.env.local`, set `DATABASE_URL`, and run `npm run db:setup` with that variable set.
 
+## Host it
+
+Every push to `main` runs the checks, and only a push that passes them goes live on Vercel (`.github/workflows/ci.yml`). `vercel.json` runs `npm run db:setup` before each build, so the tables and the dataset are ready before the first visitor. It is safe to repeat: a database that already has the data is left alone.
+
+To host your own copy:
+
+1. Add a Vercel access token to the GitHub repository as the secret `VERCEL_TOKEN`. Without it, the deploy step is skipped.
+2. Create a Vercel project, and put its name in the last line of `ci.yml`.
+3. In that project, open **Storage** and add a Neon database in Singapore. Vercel then sets `DATABASE_URL`.
+4. In **Settings → Environment Variables**, add `GEMINI_API_KEY`.
+
 ## Get a test token
 
 ```bash
