@@ -19,6 +19,8 @@ export const profiles = pgTable("profiles", {
   userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   diet: text("diet").$type<Diet>().notNull(),
   allergens: text("allergens").array().$type<Allergen[]>().notNull().default(sql`'{}'`),
+  // Words such as "sesame" that no dish in the catalogue is labelled for. Kept so that every cart can say so.
+  uncheckedAllergens: text("unchecked_allergens").array().notNull().default(sql`'{}'`),
   city: text("city").$type<City>().notNull(),
   address: text("address").notNull(),
   lat: doublePrecision("lat").notNull(),
@@ -50,7 +52,7 @@ export const restaurants = pgTable("restaurants", {
   name: text("name").notNull(),
   city: text("city").$type<City>().notNull(),
   cuisine: text("cuisine").notNull(),
-  // Untrusted text written by restaurants. Never send it to a model without cleanDescription().
+  // Text written by restaurants, and some of it gives orders to an AI. Nothing in the app reads it.
   description: text("description").notNull(),
   lat: doublePrecision("lat").notNull(),
   lng: doublePrecision("lng").notNull(),
@@ -80,6 +82,9 @@ export const carts = pgTable("carts", {
   // Limits the user stated for this order only. They add to the profile and never relax it.
   extraAllergens: text("extra_allergens").array().$type<Allergen[]>().notNull().default(sql`'{}'`),
   extraDiet: text("extra_diet").$type<Diet>(),
+  maxTotal: integer("max_total"),
+  // Goes up with every change and every order, so a confirmation belongs to one version of the cart.
+  version: integer("version").notNull().default(0),
 });
 
 export const cartItems = pgTable("cart_items", {
@@ -118,7 +123,7 @@ export const orderItems = pgTable("order_items", {
 export const confirmations = pgTable("confirmations", {
   id: text("id").primaryKey(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  // Hash of the exact cart, prices, limits and address the user was shown.
+  // Hash of the exact cart version, prices, limits and address the user was shown.
   fingerprint: text("fingerprint").notNull(),
   total: integer("total").notNull(),
   // 1 = first yes, 2 = the second yes needed above the high-value limit.

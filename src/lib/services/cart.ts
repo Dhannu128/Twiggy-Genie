@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb, type Tx } from "@/db";
 import { cartItems, carts, dishes, restaurants, type Dish, type Profile, type Restaurant } from "@/db/schema";
 import { travelMinutes } from "@/lib/domain/eta";
@@ -14,9 +14,15 @@ export interface CartState {
   lines: { dish: Dish; quantity: number }[];
   extraAllergens: Allergen[];
   extraDiet: Diet | null;
+  /** The most the user said they want to pay for this order. */
+  maxTotal: number | null;
+  version: number;
 }
 
-export interface AddToCart {
+/** What the user said for this order only. It adds to the profile and never relaxes it. */
+export interface OrderLimits { extraAllergens?: Allergen[]; extraDiet?: Diet; maxTotal?: number }
+
+export interface AddToCart extends OrderLimits {
   dishId: string;
   quantity: number;
   /** "add" raises the quantity, "set" makes it exact ("make it two"), and "set" to 0 removes the dish. */
@@ -25,8 +31,6 @@ export interface AddToCart {
   replaceDishId?: string;
   /** Empties a cart from another restaurant first. */
   startNewCart?: boolean;
-  extraAllergens?: Allergen[];
-  extraDiet?: Diet;
 }
 
 /** Creates the cart row if needed and locks it, so two requests cannot interleave. */
@@ -35,6 +39,30 @@ export async function lockCart(tx: Tx, userId: string) {
   const [cart] = await tx.select().from(carts).where(eq(carts.userId, userId)).for("update");
   return cart!;
 }
+
+/**
+ * Saves the limits in a step of their own. When the dish is then refused, the refusal rolls back and the
+ * limits stay, so an allergy that was said once also counts for the next dish. Allergies and diets can only
+ * grow. A new spending limit replaces the old one, because people do change their mind about money.
+ */
+export async function rememberLimits(userId: string, { extraAllergens = [], extraDiet, maxTotal }: OrderLimits) {
+  if (extraAllergens.length === 0 && !extraDiet && maxTotal === undefined) return;
+  await (await getDb()).transaction(async (tx) => {
+    const cart = await lockCart(tx, userId);
+    await tx.update(carts).set({
+      extraAllergens: [...new Set([...cart.extraAllergens, ...extraAllergens])],
+      extraDiet: stricterDiet(cart.extraDiet, extraDiet),
+      maxTotal: maxTotal ?? cart.maxTotal,
+    }).where(eq(carts.userId, userId));
+  });
+}
+
+/** Only a person can do this, from the app. No tool offers it, so an assistant cannot talk its way out of an allergy. */
+export async function forgetLimits(userId: string) {
+  await (await getDb()).update(carts).set({ extraAllergens: [], extraDiet: null, maxTotal: null, version: nextVersion }).where(eq(carts.userId, userId));
+}
+
+const nextVersion = sql`${carts.version} + 1`;
 
 export async function readCart(tx: Tx, userId: string): Promise<CartState> {
   const [cart] = await tx.select().from(carts).where(eq(carts.userId, userId));
@@ -49,30 +77,27 @@ export async function readCart(tx: Tx, userId: string): Promise<CartState> {
     lines: rows.map(({ dish, quantity }) => ({ dish, quantity })),
     extraAllergens: cart?.extraAllergens ?? [],
     extraDiet: cart?.extraDiet ?? null,
+    maxTotal: cart?.maxTotal ?? null,
+    version: cart?.version ?? 0,
   };
 }
 
+/** After an order. The limits belonged to that order, so they go too. */
 export async function clearCart(tx: Tx, userId: string) {
   await tx.delete(cartItems).where(eq(cartItems.userId, userId));
-  await tx.update(carts).set({ restaurantId: null, extraAllergens: [], extraDiet: null }).where(eq(carts.userId, userId));
+  await tx.update(carts).set({ restaurantId: null, extraAllergens: [], extraDiet: null, maxTotal: null, version: nextVersion })
+    .where(eq(carts.userId, userId));
 }
 
 /** Throws if any dish breaks the user's limits or the restaurant cannot take the order. */
 export function assertOrderable(cart: CartState, profile: Profile) {
-  if (cart.restaurant) assertRestaurant(cart.restaurant, profile);
+  if (cart.restaurant && !cart.restaurant.isOpen) {
+    throw new CommerceError("RESTAURANT_CLOSED", `${cart.restaurant.name} is closed and cannot take orders.`);
+  }
   const rules = rulesFor(profile, cart.extraAllergens, cart.extraDiet);
   for (const { dish } of cart.lines) {
     const problem = findSafetyProblem(dish, rules);
     if (problem) throw new CommerceError(problem.code, problem.message, { dish_id: dish.id });
-  }
-}
-
-function assertRestaurant(restaurant: Restaurant, profile: Profile) {
-  if (!restaurant.isOpen) {
-    throw new CommerceError("RESTAURANT_CLOSED", `${restaurant.name} is closed and cannot take orders.`);
-  }
-  if (restaurant.city !== profile.city) {
-    throw new CommerceError("OUT_OF_DELIVERY_AREA", `${restaurant.name} is in ${restaurant.city} and does not deliver to ${profile.city}.`);
   }
 }
 
@@ -86,6 +111,15 @@ export function cartTotals(cart: CartState, profile: Profile) {
 export function presentCart(cart: CartState, profile: Profile) {
   const { total, prep, travel } = cartTotals(cart, profile);
   const overBudget = total > profile.budget;
+  const elsewhere = cart.restaurant !== null && cart.restaurant.city !== profile.city;
+  const warnings = [
+    ...(cart.maxTotal !== null && total > cart.maxTotal ? [`The total of ₹${total} is above the ₹${cart.maxTotal} the user set for this order. Ask before going above it.`] : []),
+    ...(overBudget ? [`The total of ₹${total} is above the user's budget of ₹${profile.budget}. Tell the user.`] : []),
+    // Search never offers this. It takes a dish id from another city, and the delivery time shows what it means.
+    ...(elsewhere ? [`${cart.restaurant!.name} is in ${cart.restaurant!.city}, and the user is in ${profile.city}. Tell the user before ordering, and offer a restaurant in ${profile.city}.`] : []),
+    ...(profile.uncheckedAllergens.length > 0 && cart.lines.length > 0
+      ? [`The menus do not say whether a dish contains ${profile.uncheckedAllergens.join(" or ")}. Tell the user to ask the restaurant.`] : []),
+  ];
   return {
     restaurant: cart.restaurant && { id: cart.restaurant.id, name: cart.restaurant.name, is_open: cart.restaurant.isOpen },
     items: cart.lines.map(({ dish, quantity }) => ({
@@ -97,7 +131,9 @@ export function presentCart(cart: CartState, profile: Profile) {
     eta_minutes: cart.lines.length > 0 ? prep + travel : null,
     budget: profile.budget,
     over_budget: overBudget,
-    warnings: overBudget ? [`The total of ₹${total} is above the user's budget of ₹${profile.budget}. Tell the user.`] : [],
+    // Said for this order only, next to what the profile already holds.
+    limits: { avoiding_allergens: cart.extraAllergens, diet: cart.extraDiet, max_total: cart.maxTotal },
+    warnings,
   };
 }
 
@@ -106,8 +142,9 @@ export async function viewCart(userId: string, profile: Profile) {
 }
 
 export async function addToCart(userId: string, profile: Profile, input: AddToCart) {
+  await rememberLimits(userId, input);
   return (await getDb()).transaction(async (tx) => {
-    const locked = await lockCart(tx, userId);
+    await lockCart(tx, userId);
     const [found] = await tx.select({ dish: dishes, restaurant: restaurants }).from(dishes)
       .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId)).where(eq(dishes.id, input.dishId));
     if (!found) throw new CommerceError("NOT_FOUND", `There is no dish with id ${input.dishId}.`);
@@ -123,12 +160,7 @@ export async function addToCart(userId: string, profile: Profile, input: AddToCa
     }
     if (changesRestaurant) await tx.delete(cartItems).where(eq(cartItems.userId, userId));
 
-    // Limits stated in chat stay on the cart until it is ordered, and can only grow.
-    await tx.update(carts).set({
-      restaurantId: restaurant.id,
-      extraAllergens: [...new Set([...locked.extraAllergens, ...(input.extraAllergens ?? [])])],
-      extraDiet: stricterDiet(locked.extraDiet, input.extraDiet),
-    }).where(eq(carts.userId, userId));
+    await tx.update(carts).set({ restaurantId: restaurant.id, version: nextVersion }).where(eq(carts.userId, userId));
 
     const lines = changesRestaurant ? [] : before.lines;
     if (input.replaceDishId && input.replaceDishId !== dish.id) {
@@ -153,7 +185,7 @@ export async function addToCart(userId: string, profile: Profile, input: AddToCa
     // Checked after the change: if anything in the new cart is unsafe, the whole change rolls back.
     const after = await readCart(tx, userId);
     if (quantity > 0) assertOrderable(after, profile);
-    if (after.lines.length === 0) await clearCart(tx, userId);
+    if (after.lines.length === 0) await tx.update(carts).set({ restaurantId: null }).where(eq(carts.userId, userId));
     return presentCart(after, profile);
   });
 }

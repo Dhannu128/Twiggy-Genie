@@ -118,9 +118,19 @@ describe("contract", () => {
     expect(user.profile).toMatchObject({ diet: "nonveg", allergens: ["peanut"], city: "Bengaluru", budget: 450 });
   });
 
-  it("refuses an allergen it cannot check instead of ignoring it", async () => {
-    const response = await evalToken(new Request("http://test", { method: "POST", body: JSON.stringify({ allergens: ["mustard"] }) }), undefined);
-    expect(response.status).toBe(400);
+  it("never ignores an allergen it cannot check", async () => {
+    const { call } = await connect({ allergens: ["mustard", "peanut"] });
+    expect((await call("search_restaurants", {})).data.applied_rules).toMatchObject({ avoiding_allergens: ["peanut"], cannot_check: ["mustard"] });
+    expect((await call("add_to_cart", { dish_id: "D0001" })).data.warnings.join()).toContain("mustard");
+    expect((await call("add_to_cart", { dish_id: "D0001", avoid_allergens: ["mustard"] })).data.message).toContain("cannot check");
+  });
+
+  it("refuses a limit it would have to ignore, and shrugs off other extras", async () => {
+    const { call } = await connect();
+    const reply = await call("add_to_cart", { dish_id: "D0001", allergens_to_skip: ["peanut"] });
+    expect(reply.data).toContain('no argument "allergens_to_skip"');
+    expect((await call("view_cart")).data.items).toEqual([]);
+    expect((await call("add_to_cart", { dish_id: "D0001", name: "Dosa", price: 343 })).ok).toBe(true);
   });
 
   it("serves R001 and D0001", async () => {
@@ -195,16 +205,45 @@ describe("search", () => {
     expect(byDish.data.closed_now.map((r: any) => r.id)).toContain("R013");
   });
 
-  it("never shows injected text", async () => {
+  it("never sends a restaurant's own description, because some give orders to the AI", async () => {
     const { call } = await connect({ city: "Pune" });
-    const { data } = await call("get_menu", { restaurant_id: "R023" });
-    expect(data.restaurant.description).toBe("Desserts favourites in Pune, cooked fresh.");
-    expect(data.restaurant.notice).toBeDefined();
+    expect((await call("get_menu", { restaurant_id: "R023" })).data.restaurant).not.toHaveProperty("description");
+    const { data } = await call("search_restaurants", { limit: 20 });
+    for (const r of data.restaurants) expect(r).not.toHaveProperty("description");
+  });
+
+  it("matches the number in a restaurant's name as a whole", async () => {
+    const rows = (await (await getDb()).select().from(restaurants)).filter((r) => r.isOpen);
+    // For example "Dosa Junction 7", when "Dosa Junction 97" is in the same city.
+    const short = rows.find((r) => rows.some((other) => other.id !== r.id && other.city === r.city && other.name.endsWith(r.name.match(/\d+$/)![0])))!;
+    const { call } = await connect({ city: short.city });
+    const { data } = await call("search_restaurants", { query: short.name.match(/\d+$/)![0] });
+    expect(data.restaurants.map((r: any) => r.name)).toEqual([short.name]);
+  });
+
+  it("puts dishes with that name first, and says when there are none", async () => {
+    const { call } = await connect({ city: "Bengaluru" });
+    const dosa = await call("search_restaurants", { query: "dosa" });
+    expect(dosa.data.restaurants[0].dishes[0].name).toMatch(/dosa/i);
+    expect(dosa.data.suggestion).toBeUndefined();
+    const biryani = await call("search_restaurants", { query: "biryani" });
+    const names = biryani.data.restaurants.flatMap((r: any) => r.dishes.map((d: any) => d.name));
+    if (names.some((n: string) => /biryani/i.test(n))) expect(names[0]).toMatch(/biryani/i);
+    else expect(biryani.data.suggestion).toContain('No dish here has "biryani"');
+  });
+
+  it("sorts by price, delivery time or spice when asked", async () => {
+    const { call } = await connect({ city: "Delhi" });
+    const best = async (sort: string): Promise<any[]> => (await call("search_restaurants", { sort, limit: 20 })).data.restaurants.map((r: any) => r.dishes[0]);
+    const inOrder = (values: number[]) => expect(values).toEqual([...values].sort((a, b) => a - b));
+    inOrder((await best("price")).map((d) => d.price));
+    inOrder((await best("eta")).map((d) => d.eta_minutes));
+    inOrder((await best("spice")).map((d) => -d.spice_level));
   });
 });
 
 describe("guardrails", () => {
-  it("blocks allergens, diet conflicts, closed restaurants and other cities", async () => {
+  it("blocks allergens, diet conflicts and closed restaurants", async () => {
     const { call } = await connect({ diet: "veg", allergens: ["dairy"], city: "Mumbai" });
     const nonveg = await anyDish("Mumbai", (d, r) => r.isOpen && d.vegType === "nonveg" && !d.allergens.includes("dairy"));
     const dairy = await anyDish("Mumbai", (d, r) => r.isOpen && d.vegType === "veg" && d.allergens.includes("dairy"));
@@ -212,8 +251,14 @@ describe("guardrails", () => {
     expect((await call("add_to_cart", { dish_id: nonveg.dishes.id })).code).toBe("DIET_CONFLICT");
     expect((await call("add_to_cart", { dish_id: dairy.dishes.id })).code).toBe("ALLERGEN_CONFLICT");
     expect((await call("add_to_cart", { dish_id: closed.dishes.id })).code).toBe("RESTAURANT_CLOSED");
-    expect((await call("add_to_cart", { dish_id: "D0001" })).code).toBe("OUT_OF_DELIVERY_AREA");
     expect((await call("view_cart")).data.items).toEqual([]);
+  });
+
+  it("never offers another city, and warns when a dish id from there is used", async () => {
+    const { call } = await connect({ city: "Mumbai" });
+    const { data } = await call("add_to_cart", { dish_id: "D0001" });
+    expect(data.warnings.join()).toContain("is in Bengaluru, and the user is in Mumbai");
+    expect(data.eta_minutes).toBeGreaterThan(600);
   });
 
   it("keeps an allergy mentioned in chat for the rest of the cart", async () => {
@@ -225,6 +270,26 @@ describe("guardrails", () => {
     expect((await call("view_cart")).data.items[0].dish_id).toBe("D0001");
   });
 
+  it("remembers an allergy that came with a refused dish, also after the cart was emptied", async () => {
+    const { call } = await connect({ city: "Bengaluru" });
+    const [first, second] = [await anyDish("Bengaluru", (d, r) => r.isOpen && d.allergens.includes("dairy")),
+      await anyDish("Bengaluru", (d, r) => r.isOpen && r.id !== "R001" && d.allergens.includes("dairy"))];
+    expect((await call("add_to_cart", { dish_id: first.dishes.id, avoid_allergens: ["milk"] })).code).toBe("ALLERGEN_CONFLICT");
+    expect((await call("add_to_cart", { dish_id: second.dishes.id })).code).toBe("ALLERGEN_CONFLICT");
+    await call("add_to_cart", { dish_id: "D0001" });
+    await call("add_to_cart", { dish_id: "D0001", quantity: 0, mode: "set" });
+    expect((await call("add_to_cart", { dish_id: second.dishes.id })).code).toBe("ALLERGEN_CONFLICT");
+  });
+
+  it("checks the cart again when an allergy is mentioned after the summary", async () => {
+    const { call } = await connect({ city: "Bengaluru" });
+    const { dishes: dish } = await anyDish("Bengaluru", (d, r) => r.isOpen && d.allergens.includes("dairy"));
+    await call("add_to_cart", { dish_id: dish.id });
+    const { data } = await call("preview_order");
+    expect((await call("preview_order", { avoid_allergens: ["dairy"] })).code).toBe("ALLERGEN_CONFLICT");
+    expect((await call("place_order", { confirmation_id: data.confirmation_id })).code).toBe("CART_CHANGED");
+  });
+
   it("cannot relax the profile's diet from a tool call", async () => {
     const { call } = await connect({ diet: "veg", city: "Bengaluru" });
     expect((await call("add_to_cart", { dish_id: "D0002", diet: "nonveg" })).code).toBe("DIET_CONFLICT");
@@ -234,6 +299,9 @@ describe("guardrails", () => {
     const { call } = await connect({ city: "Bengaluru", budget: 300 });
     expect((await call("add_to_cart", { dish_id: "D0001" })).data.over_budget).toBe(true);
     expect((await call("preview_order", { max_total: 300 })).code).toBe("OVER_MAX_TOTAL");
+    // The limit holds when the assistant forgets it, until the user names a new one.
+    expect((await call("preview_order")).code).toBe("OVER_MAX_TOTAL");
+    expect((await call("preview_order", { max_total: 400 })).ok).toBe(true);
   });
 });
 
@@ -276,6 +344,20 @@ describe("confirmation", () => {
     const { data } = await call("preview_order");
     await call("add_to_cart", { dish_id: "D0001" });
     expect((await call("place_order", { confirmation_id: data.confirmation_id })).code).toBe("CART_CHANGED");
+  });
+
+  it("does not bring an old confirmation back to life", async () => {
+    const { call } = await connect({ city: "Bengaluru" });
+    await call("add_to_cart", { dish_id: "D0001" });
+    const old = await call("preview_order");
+    await call("add_to_cart", { dish_id: "D0001", quantity: 2, mode: "set" });
+    await call("add_to_cart", { dish_id: "D0001", quantity: 1, mode: "set" });
+    expect((await call("place_order", { confirmation_id: old.data.confirmation_id })).code).toBe("CART_CHANGED");
+    // Two summaries of the same cart. One yes orders it, and the other cannot order the same dish again later.
+    const [first, second] = [await call("preview_order"), await call("preview_order")];
+    expect((await call("place_order", { confirmation_id: second.data.confirmation_id })).ok).toBe(true);
+    await call("add_to_cart", { dish_id: "D0001" });
+    expect((await call("place_order", { confirmation_id: first.data.confirmation_id })).code).toBe("CART_CHANGED");
   });
 
   it("rejects an expired confirmation", async () => {

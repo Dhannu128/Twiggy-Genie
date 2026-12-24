@@ -3,6 +3,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { publicOrigin } from "@/lib/http";
 import { findUserByToken, type CurrentUser } from "@/lib/services/auth";
+import { allowToolCall } from "@/lib/services/rate-limit";
 import { buildServer } from "./server";
 
 async function verifyAccessToken(token: string): Promise<AuthInfo> {
@@ -29,6 +30,9 @@ const handler = createMcpHandler((ctx) => buildServer(ctx.authInfo!.extra!.user 
 export async function handleMcp(request: Request): Promise<Response> {
   const auth = await authenticate(request);
   if (auth instanceof Response) return auth;
+  if (!allowToolCall(auth.clientId)) {
+    return Response.json({ error: "Too many calls. Wait a minute." }, { status: 429, headers: { "Retry-After": "60" } });
+  }
   const accept = request.headers.get("accept") ?? "";
   if (accept.includes("text/event-stream") && accept.includes("application/json")) return handler.fetch(request, { authInfo: auth });
 

@@ -55,13 +55,19 @@ export const allergenLabel = (a: Allergen) => a.replace("_", " ");
 /** Everyday words people and assistants use, mapped to the dataset's seven allergens. */
 const ALIASES: Record<string, Allergen[]> = {
   nut: ["peanut", "tree_nut"],
-  groundnut: ["peanut"],
-  cashew: ["tree_nut"], almond: ["tree_nut"], walnut: ["tree_nut"], pistachio: ["tree_nut"], treenut: ["tree_nut"],
-  milk: ["dairy"], lactose: ["dairy"], cheese: ["dairy"], paneer: ["dairy"], butter: ["dairy"], ghee: ["dairy"],
-  wheat: ["gluten"], maida: ["gluten"],
-  soya: ["soy"], soybean: ["soy"],
-  prawn: ["shellfish"], shrimp: ["shellfish"], crab: ["shellfish"], lobster: ["shellfish"], crustacean: ["shellfish"],
+  groundnut: ["peanut"], moongfali: ["peanut"], mungfali: ["peanut"],
+  cashew: ["tree_nut"], kaju: ["tree_nut"], almond: ["tree_nut"], badam: ["tree_nut"], walnut: ["tree_nut"], akhrot: ["tree_nut"],
+  pistachio: ["tree_nut"], pista: ["tree_nut"], hazelnut: ["tree_nut"], treenut: ["tree_nut"],
+  milk: ["dairy"], doodh: ["dairy"], lactose: ["dairy"], cheese: ["dairy"], paneer: ["dairy"], butter: ["dairy"], ghee: ["dairy"],
+  curd: ["dairy"], dahi: ["dairy"], yogurt: ["dairy"], cream: ["dairy"],
+  wheat: ["gluten"], maida: ["gluten"], atta: ["gluten"],
+  soya: ["soy"], soybean: ["soy"], tofu: ["soy"],
+  anda: ["egg"],
+  prawn: ["shellfish"], shrimp: ["shellfish"], jhinga: ["shellfish"], crab: ["shellfish"], lobster: ["shellfish"], crustacean: ["shellfish"],
 };
+
+/** Every word parseAllergens understands, for finding them inside a sentence. */
+export const ALLERGEN_WORDS = [...ALLERGENS.map(allergenLabel), ...Object.keys(ALIASES)];
 
 /**
  * Turns "Peanuts" or "milk" into dataset allergens. Unknown words are returned separately:

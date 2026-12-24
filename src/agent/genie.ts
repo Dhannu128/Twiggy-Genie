@@ -2,13 +2,17 @@ import { createMCPClient } from "@ai-sdk/mcp";
 import { isStepCount, streamText, type ModelMessage, type StepResult, type ToolSet } from "ai";
 import type { CurrentUser } from "@/lib/services/auth";
 import { getFavourites } from "@/lib/services/favourites";
+import { dietInput } from "@/lib/services/profile-input";
 import { handleMcp } from "@/mcp/handler";
 import { isClearYes } from "./affirmation";
 import type { Model } from "./model";
 import { buildPrompt } from "./prompt";
+import type { StatedRules } from "./stated-rules";
+import { stricterDiet } from "@/lib/services/cart";
 
 /** Seven rounds of tools are more than any order in the evals needed. The last step is for the answer. */
 const MAX_STEPS = 8;
+const NO_LIMIT = 1_000_000;
 /** A stalled model must not keep the user waiting. The host would cut the request after 60 seconds anyway. */
 const TIME_LIMITS = { totalMs: 50_000, chunkMs: 15_000 };
 
@@ -37,9 +41,9 @@ const refuse = (message: string) => ({
  * so Genie adds that check in code: the id must come from an earlier turn, and the latest message
  * must be a clear yes. A model that rushes ahead gets a refusal, not an order.
  *
- * A spending limit the user stated is also added to every preview, even if the model forgot it.
+ * What the user said about allergies, diet and money is also added to the calls, even if the model forgot it.
  */
-export function guardTools(tools: ToolSet, lastUserMessage: string, limit: number | null): ToolSet {
+export function guardTools(tools: ToolSet, lastUserMessage: string, limit: number | null, stated: StatedRules): ToolSet {
   const issuedThisTurn = new Set<string>();
   const wrap = (name: string, check?: (input: any) => string | null, adjust = (input: any) => input) => {
     const original = tools[name]!;
@@ -55,10 +59,17 @@ export function guardTools(tools: ToolSet, lastUserMessage: string, limit: numbe
       },
     };
   };
+  const withRules = (input: any) => ({
+    ...input,
+    ...(stated.allergens.length > 0 ? { avoid_allergens: [...new Set([...(input.avoid_allergens ?? []), ...stated.allergens])] } : {}),
+    ...(stated.diet ? { diet: stricterDiet(stated.diet, dietInput.safeParse(input.diet).data) } : {}),
+  });
   return {
     ...tools,
+    ...Object.fromEntries(["search_restaurants", "get_menu", "add_to_cart"].map((name) => [name, wrap(name, undefined, withRules)])),
+    // The chat knows the newest limit. Without one, an older limit on the cart has been lifted.
     preview_order: wrap("preview_order", undefined, (input) =>
-      limit === null ? input : { ...input, max_total: Math.min(limit, input.max_total ?? limit) }),
+      ({ ...withRules(input), max_total: Math.min(limit ?? NO_LIMIT, input.max_total ?? NO_LIMIT) })),
     place_order: wrap("place_order", ({ confirmation_id }) => {
       if (issuedThisTurn.has(confirmation_id)) return "The user has not seen this summary yet. Show it, ask for a yes and stop.";
       if (!isClearYes(lastUserMessage)) return "The latest message is not a clear yes. Show the summary again and ask for one.";
@@ -83,11 +94,12 @@ function mustAnswer(steps: StepResult<ToolSet, any>[]): boolean {
 }
 
 export async function runGenie(input: {
-  user: CurrentUser; token: string; model: Model; messages: ModelMessage[]; lastUserMessage: string; limit: number | null; abortSignal?: AbortSignal;
+  user: CurrentUser; token: string; model: Model; messages: ModelMessage[]; lastUserMessage: string;
+  limit: number | null; stated?: StatedRules; abortSignal?: AbortSignal;
 }) {
   const [client, favourites] = await Promise.all([connect(input.token), getFavourites(input.user.id)]);
   try {
-    const tools = guardTools(await client.tools() as ToolSet, input.lastUserMessage, input.limit);
+    const tools = guardTools(await client.tools() as ToolSet, input.lastUserMessage, input.limit, input.stated ?? { allergens: [], diet: null });
     return streamText({
       model: input.model,
       instructions: buildPrompt(input.user, favourites),

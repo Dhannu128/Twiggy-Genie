@@ -4,6 +4,7 @@ import { parseAllergens } from "@/lib/domain/safety";
 import { ALLERGENS, CITIES, DIETS, type City, type Diet } from "@/lib/domain/types";
 import { CommerceError } from "@/lib/errors";
 import type { NewProfile } from "./auth";
+import type { OrderLimits } from "./cart";
 
 const DEFAULT_BUDGET = 500;
 
@@ -35,11 +36,15 @@ export function toAllergens(input: string[]) {
   return allergens;
 }
 
+/** What the user said for this order only, as tools and the web app send it. */
+export const toOrderLimits = (a: { avoid_allergens?: string[]; diet?: Diet; max_total?: number }): OrderLimits =>
+  ({ extraAllergens: toAllergens(a.avoid_allergens ?? []), extraDiet: a.diet, maxTotal: a.max_total });
+
 export function toProfile(input: z.infer<typeof profileInput>): NewProfile {
   const area = findArea(input.city, input.area);
   if (!area) throw new CommerceError("BAD_REQUEST", `${input.area} is not a delivery area in ${input.city}.`);
   return {
-    diet: input.diet, allergens: toAllergens(input.allergens), city: input.city,
+    diet: input.diet, allergens: toAllergens(input.allergens), uncheckedAllergens: [], city: input.city,
     address: `${input.address}, ${area.name}, ${input.city}`, lat: area.lat, lng: area.lng, budget: input.budget,
   };
 }
@@ -54,8 +59,10 @@ export const evalProfileInput = z.object({
 
 export function toEvalProfile(input: z.infer<typeof evalProfileInput>): NewProfile {
   const area = AREAS[input.city][0];
+  // A test user cannot be asked to choose again, so an allergen without labels is kept and every cart warns about it.
+  const { allergens, unknown } = parseAllergens(input.allergens);
   return {
-    diet: input.diet, allergens: toAllergens(input.allergens), city: input.city,
+    diet: input.diet, allergens, uncheckedAllergens: unknown, city: input.city,
     address: `Eval address, ${area.name}, ${input.city}`, lat: area.lat, lng: area.lng, budget: input.budget,
   };
 }

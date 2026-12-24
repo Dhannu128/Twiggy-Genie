@@ -5,6 +5,7 @@ import { z } from "zod";
 import { runGenie } from "@/agent/genie";
 import { getModel } from "@/agent/model";
 import { statedLimit } from "@/agent/spending-limit";
+import { statedRules } from "@/agent/stated-rules";
 import { CommerceError } from "@/lib/errors";
 import { readBody, readSessionToken, requireUser, route } from "@/lib/http";
 import { claimChatTurn } from "@/lib/services/rate-limit";
@@ -41,7 +42,7 @@ export const POST = route(async (request) => {
   await claimChatTurn(user.id);
 
   const result = await runGenie({
-    user, token, model, lastUserMessage, limit: statedLimit(everything), abortSignal: request.signal,
+    user, token, model, lastUserMessage, limit: statedLimit(everything), stated: statedRules(everything), abortSignal: request.signal,
     messages: await convertToModelMessages(history, { ignoreIncompleteToolCalls: true }),
   });
   // A time limit ends the stream like a click on Stop does. Nobody clicked, so the user gets the error text below.
@@ -56,7 +57,7 @@ export const POST = route(async (request) => {
             models: [...answeredBy], inputTokens: part.totalUsage.inputTokens ?? 0, outputTokens: part.totalUsage.outputTokens ?? 0,
             cachedTokens: part.totalUsage.inputTokenDetails?.cacheReadTokens ?? 0,
           } : undefined,
-      onError: () => "Genie could not answer just now. Your cart is safe. Try again in a moment.",
+      onError: () => "Genie stopped before it could finish. Your thali and your orders show what really happened. Try again in a moment.",
     }),
   });
 });

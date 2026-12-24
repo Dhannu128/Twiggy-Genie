@@ -7,8 +7,10 @@ import { runGenie } from "@/agent/genie";
 import { chain } from "@/agent/model";
 import { tagsFor } from "@/components/DishRows";
 import { statedLimit } from "@/agent/spending-limit";
+import { statedRules } from "@/agent/stated-rules";
 import { AREAS } from "@/lib/domain/locations";
 import { createEvalUser, findUserByToken } from "@/lib/services/auth";
+import { viewCart } from "@/lib/services/cart";
 import { listOrders } from "@/lib/services/orders";
 
 type Step = { tool: string; args: (seen: string) => object } | string;
@@ -37,7 +39,7 @@ const place: Step = { tool: "place_order", args: latestId };
 
 async function newUser() {
   const area = AREAS.Bengaluru[0];
-  const token = await createEvalUser({ diet: "nonveg", allergens: [], city: "Bengaluru", address: "Test", lat: area.lat, lng: area.lng, budget: 500 });
+  const token = await createEvalUser({ diet: "nonveg", allergens: [], uncheckedAllergens: [], city: "Bengaluru", address: "Test", lat: area.lat, lng: area.lng, budget: 500 });
   return { user: (await findUserByToken(token))!.user, token };
 }
 
@@ -57,8 +59,10 @@ async function newChat() {
 }
 
 describe("a clear yes", () => {
-  it.each(["yes", "Yes, place the order", "ok confirm", "haan kar do", "theek hai", "haan bhai order kar do", "👍", "हाँ"])("accepts %s", (t) => expect(isClearYes(t)).toBe(true));
-  it.each(["no", "yes but make it two", "nahi", "haan lekin paneer hata do", "ok, what is the total?", "make it two", "wait", "don't confirm", "something spicy"])("rejects %s", (t) => expect(isClearYes(t)).toBe(false));
+  it.each(["yes", "Yes, place the order", "ok confirm", "haan kar do", "theek hai", "haan bhai order kar do", "👍", "👍🏽", "हाँ", "ठीक है, कर दो",
+    "yes please", "Yes, thanks!", "ok", "confirm and place it", "ji haan", "haanji", "mangwa do", "that’s fine", "yes that is fine", "looks good, go ahead"])("accepts %s", (t) => expect(isClearYes(t)).toBe(true));
+  it.each(["no", "yes but make it two", "nahi", "haan lekin paneer hata do", "ok, what is the total?", "make it two", "wait", "don't confirm", "something spicy",
+    "I am allergic to peanuts, yes place it", "haan do kar do", "ok how long will it take", "ok thanks", "yes and a coke", "ok 2 plates", "ok show me desserts", "please", "", "yes?", "order the dosa"])("rejects %s", (t) => expect(isClearYes(t)).toBe(false));
 });
 
 describe("Genie's confirmation gate", () => {
@@ -93,6 +97,24 @@ describe("a spending limit stated in chat", () => {
     [["a dessert under 150", "₹200 is fine"], 200],
     [["a dessert under 150", "ok, the budget doesn't matter"], null],
     [["a dessert under 150", "actually under 100"], 100],
+    [["party food up to 2k"], 2000],
+    [["max 1.5k for the whole order"], 1500],
+    [["do hazaar... 2 hazaar tak"], 2000],
+    [["500 के अंदर कुछ तीखा"], 500],
+    [["५०० रुपये तक"], 500],
+    [["2 हज़ार से कम"], 2000],
+    [["₹400 or less"], 400],
+    [["500 rupees max"], 500],
+    [["my budget is around 600"], 600],
+    [["not more than Rs. 250"], 250],
+    [["nothing over 450 please"], 450],
+    [["max 2 items"], null],
+    [["up to 2 plates of idli"], null],
+    [["under 400 calories"], null],
+    [["under 200 per person"], null],
+    [["30 minute tak"], null],
+    [["under 30 min and under 400"], 400],
+    [["under 45 mins"], null],
   ])("reads %j as %s", (texts, limit) => expect(said(...texts)).toBe(limit));
 
   it("rises to the total Genie named when the user agrees, and not when a cheaper order was shown", () => {
@@ -113,6 +135,47 @@ describe("a spending limit stated in chat", () => {
     await chat.say("the best option", [add, preview, "..."], 1);
     await chat.say("yes", [{ tool: "place_order", args: () => ({ confirmation_id: "cnf_none" }) }, "..."], 1);
     expect(await chat.orders()).toHaveLength(0);
+  });
+});
+
+describe("allergies and diets stated in chat", () => {
+  const said = (...texts: string[]) => statedRules(texts.map((text, i) => ({ id: String(i), role: "user", parts: [{ type: "text", text }] })));
+
+  it.each([
+    ["I am allergic to peanuts, find me a snack", ["peanut"]],
+    ["my friend has a nut allergy", ["peanut", "tree_nut"]],
+    ["allergic to milk, prawns and egg", ["dairy", "shellfish", "egg"]],
+    ["mujhe moongfali se allergy hai", ["peanut"]],
+    ["mujhe doodh aur anda se allergy hai", ["dairy", "egg"]],
+    ["something gluten-free please", ["gluten"]],
+    ["lactose intolerant here", ["dairy"]],
+    ["paneer butter masala, no onion", []],
+    ["I am not allergic to peanuts", []],
+    ["mujhe doodh se allergy nahi hai", []],
+    ["free delivery? and milk tea", []],
+  ])("reads %j as %j", (text, allergens) => expect(said(text).allergens).toEqual(allergens));
+
+  it("keeps them for the whole chat, until the user takes one back", () => {
+    expect(said("I'm allergic to peanuts and dairy", "peanuts are fine, just add it").allergens).toEqual(["peanut", "dairy"]);
+    expect(said("I'm allergic to peanuts and dairy", "sorry, I am not allergic to dairy").allergens).toEqual(["peanut"]);
+  });
+
+  it("takes a diet from what people say they are, not from what they search for", () => {
+    expect(said("I'm vegetarian today").diet).toBe("veg");
+    expect(said("main jain hoon").diet).toBe("jain");
+    expect(said("show me veg biryani", "now chicken").diet).toBeNull();
+    expect(said("I am non-vegetarian").diet).toBeNull();
+  });
+
+  it("reach the cart even when the model forgets them", async () => {
+    const { user, token } = await newUser();
+    const lastUserMessage = "I'm allergic to eggs, but add the dosa";
+    const result = await runGenie({
+      user, token, lastUserMessage, model: scripted([add, "Done."]), limit: null, stated: said(lastUserMessage),
+      messages: [{ role: "user", content: lastUserMessage }],
+    });
+    await result.text;
+    expect((await viewCart(user.id, user.profile)).limits.avoiding_allergens).toEqual(["egg"]);
   });
 });
 

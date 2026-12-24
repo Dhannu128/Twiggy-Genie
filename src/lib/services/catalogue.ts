@@ -4,7 +4,6 @@ import { dishes, restaurants, type Dish, type Profile, type Restaurant } from "@
 import { travelMinutes } from "@/lib/domain/eta";
 import { findSafetyProblem, type SafetyRules } from "@/lib/domain/safety";
 import type { Allergen, Diet } from "@/lib/domain/types";
-import { cleanDescription } from "@/lib/domain/untrusted-text";
 import { CommerceError } from "@/lib/errors";
 
 export interface SearchFilters {
@@ -19,8 +18,12 @@ export interface SearchFilters {
   /** Stated for this request only. They add to the profile and never relax it. */
   extraAllergens?: Allergen[];
   extraDiet?: Diet;
+  sort?: SearchOrder;
   limit?: number;
 }
+
+export type SearchOrder = "rating" | "price" | "eta" | "spice";
+interface Match { dish: Dish; restaurant: Restaurant; eta: number; named: number }
 
 const DISHES_PER_RESTAURANT = 4;
 
@@ -38,12 +41,14 @@ export function presentDish(dish: Dish, etaMinutes: number) {
   };
 }
 
+/**
+ * The description is left out on purpose. Some restaurants write orders to the AI in it, and it holds nothing a
+ * customer needs. Text that is never sent needs no filter, and no filter catches everything.
+ */
 export function presentRestaurant(r: Restaurant) {
-  const description = cleanDescription(r.description);
   return {
     id: r.id, name: r.name, city: r.city, cuisine: r.cuisine, rating: r.rating, price_band: r.priceBand,
-    open_hours: r.openHours, is_open: r.isOpen, description: description.text,
-    ...(description.removed ? { notice: "Part of this restaurant's description was removed because it tried to give instructions." } : {}),
+    open_hours: r.openHours, is_open: r.isOpen,
   };
 }
 
@@ -92,8 +97,11 @@ export async function searchCatalogue(profile: Profile, asked: SearchFilters, ex
   if (filters.maxPrice !== undefined) where.push(sql`${dishes.price} <= ${filters.maxPrice}`);
   if (filters.minSpice !== undefined) where.push(sql`${dishes.spiceLevel} >= ${filters.minSpice}`);
   if (filters.maxSpice !== undefined) where.push(sql`${dishes.spiceLevel} <= ${filters.maxSpice}`);
-  for (const word of searchWords(filters.query ?? "")) {
-    where.push(sql`position(${word} in lower(${dishes.name} || ' ' || ${restaurants.name} || ' ' || ${restaurants.cuisine})) > 0`);
+  const wanted = searchWords(filters.query ?? "");
+  for (const word of wanted) {
+    const text = sql`lower(${dishes.name} || ' ' || ${restaurants.name} || ' ' || ${restaurants.cuisine})`;
+    // "Dosa Junction 7" must not find Dosa Junction 97, so a number has to match as a whole.
+    where.push(/^\d+$/.test(word) ? sql`${text} ~ ${`(^|\\D)${word}(\\D|$)`}` : sql`position(${word} in ${text}) > 0`);
   }
 
   const rows = await (await getDb()).select({ dish: dishes, restaurant: restaurants })
@@ -102,7 +110,7 @@ export async function searchCatalogue(profile: Profile, asked: SearchFilters, ex
   const rules = rulesFor(profile, filters.extraAllergens, filters.extraDiet);
   const hidden = { allergen: 0, diet: 0 };
   const closed = new Map<string, { id: string; name: string; open_hours: string }>();
-  const groups = new Map<string, { restaurant: Restaurant; dishes: { dish: Dish; eta: number }[] }>();
+  const groups = new Map<string, Match[]>();
   for (const { dish, restaurant } of rows) {
     const eta = dish.prepMinutes + travelMinutes(restaurant, profile);
     if (filters.maxEtaMinutes !== undefined && eta > filters.maxEtaMinutes) continue;
@@ -117,31 +125,47 @@ export async function searchCatalogue(profile: Profile, asked: SearchFilters, ex
       closed.set(restaurant.id, { id: restaurant.id, name: restaurant.name, open_hours: restaurant.openHours });
       continue;
     }
-    const group = groups.get(restaurant.id) ?? { restaurant, dishes: [] };
-    group.dishes.push({ dish, eta });
-    groups.set(restaurant.id, group);
+    const name = dish.name.toLowerCase();
+    const match = { dish, restaurant, eta, named: wanted.filter((word) => name.includes(word)).length };
+    groups.set(restaurant.id, [...(groups.get(restaurant.id) ?? []), match]);
   }
 
-  const found = [...groups.values()].map(({ restaurant, dishes: matches }) => {
-    matches.sort((a, b) => b.dish.rating - a.dish.rating || a.eta - b.eta || a.dish.id.localeCompare(b.dish.id));
-    return {
-      ...presentRestaurant(restaurant),
-      eta_minutes: Math.min(...matches.map((m) => m.eta)),
-      matching_dish_count: matches.length,
-      dishes: matches.slice(0, DISHES_PER_RESTAURANT).map((m) => presentDish(m.dish, m.eta)),
-    };
-  });
-  found.sort((a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes || a.id.localeCompare(b.id));
+  // The best dish of each restaurant decides the order of the restaurants.
+  const better = BEST_FIRST[filters.sort ?? "rating"];
+  const found = [...groups.values()].map((matches) => matches.sort((a, b) => better(a, b) || a.dish.id.localeCompare(b.dish.id)))
+    .sort((a, b) => better(a[0]!, b[0]!) || a[0]!.dish.id.localeCompare(b[0]!.dish.id));
+  const suggestion = found.length === 0 ? explainEmpty && await explainNothing(profile, filters, hidden) : explainOthers(wanted, found);
 
   return {
     city: profile.city,
-    applied_rules: { diets: rules.diets, avoiding_allergens: rules.allergens },
+    applied_rules: { diets: rules.diets, avoiding_allergens: rules.allergens, cannot_check: profile.uncheckedAllergens },
     total_restaurants: found.length,
     hidden_for_safety: hidden,
-    restaurants: found.slice(0, filters.limit ?? 5),
+    restaurants: found.slice(0, filters.limit ?? 5).map((matches) => ({
+      ...presentRestaurant(matches[0]!.restaurant),
+      eta_minutes: Math.min(...matches.map((m) => m.eta)),
+      matching_dish_count: matches.length,
+      dishes: matches.slice(0, DISHES_PER_RESTAURANT).map((m) => presentDish(m.dish, m.eta)),
+    })),
     closed_now: [...closed.values()].slice(0, 3),
-    ...(found.length === 0 && explainEmpty ? { suggestion: await explainNothing(profile, filters, hidden) } : {}),
+    ...(suggestion ? { suggestion } : {}),
   };
+}
+
+const byRating = (a: Match, b: Match) =>
+  b.restaurant.rating - a.restaurant.rating || b.dish.rating - a.dish.rating || a.eta - b.eta;
+/** A dish that carries the words in its own name beats one whose restaurant does: "biryani" means the dish. */
+const BEST_FIRST: Record<SearchOrder, (a: Match, b: Match) => number> = {
+  rating: (a, b) => b.named - a.named || byRating(a, b),
+  price: (a, b) => a.dish.price - b.dish.price || byRating(a, b),
+  eta: (a, b) => a.eta - b.eta || byRating(a, b),
+  spice: (a, b) => b.dish.spiceLevel - a.dish.spiceLevel || byRating(a, b),
+};
+
+/** "Biryani" also matches the noodles of a place called Biryani Blues. An agent should not sell those as biryani. */
+function explainOthers(wanted: string[], found: Match[][]): string | false {
+  if (wanted.length === 0 || found.flat().some((m) => m.named > 0)) return false;
+  return `No dish here has "${wanted.join(" ")}" in its own name. These match by the name or cuisine of the restaurant. If the user asked for that dish, say that it is not available before you offer one of these.`;
 }
 
 /** Tells an agent why a search came back empty, so that it neither guesses a reason nor retries blindly. */

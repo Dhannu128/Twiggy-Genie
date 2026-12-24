@@ -20,6 +20,32 @@ export async function recordEvent(key: string): Promise<void> {
   await db.delete(rateEvents).where(and(eq(rateEvents.key, key), lt(rateEvents.createdAt, sql`now() - interval '1 hour'`)));
 }
 
+/** For pages that anyone can call without logging in, so that a script cannot fill the database with users. */
+export async function claimVisit(request: Request, what: string, max: number): Promise<void> {
+  // Vercel sets this header itself, so a visitor cannot choose it. Without Vercel, all visitors share one count.
+  const key = `${what}:${request.headers.get("x-real-ip") ?? "local"}`;
+  await assertUnderLimit({ key, max, minutes: 10, message: "Too many new users from this address. Try again in 10 minutes." });
+  await recordEvent(key);
+}
+
+const WINDOW_MS = 60_000;
+const calls = new Map<string, { since: number; used: number }>();
+
+/**
+ * Counts tool calls per user for a minute. This one lives in memory: two more database trips on every tool call
+ * would slow down each order, and a runaway loop keeps hitting the same warm process anyway.
+ */
+export function allowToolCall(userId: string, max = 300, now = Date.now()): boolean {
+  const seen = calls.get(userId);
+  if (!seen || now - seen.since >= WINDOW_MS) {
+    for (const [id, { since }] of calls) if (now - since >= WINDOW_MS) calls.delete(id);
+    calls.set(userId, { since: now, used: 1 });
+    return true;
+  }
+  seen.used += 1;
+  return seen.used <= max;
+}
+
 /** Protects the shared model quota from one visitor using all of it. */
 export async function claimChatTurn(userId: string): Promise<void> {
   const key = `chat:${userId}`;

@@ -4,16 +4,21 @@ import { getDb, type Tx } from "@/db";
 import { confirmations, orderItems, orders, restaurants, type Order, type OrderItem, type Profile } from "@/db/schema";
 import { canCancel, currentStatus, secondsToDelivery, timeline } from "@/lib/domain/order-status";
 import { CommerceError } from "@/lib/errors";
-import { assertOrderable, cartTotals, clearCart, lockCart, presentCart, readCart, type CartState } from "./cart";
+import { assertOrderable, cartTotals, clearCart, lockCart, presentCart, readCart, rememberLimits, type CartState, type OrderLimits } from "./cart";
 import { closeGroup } from "./group";
 
 export const CONFIRMATION_MINUTES = 10;
 /** Orders above this amount need a second, separate yes. */
 export const HIGH_VALUE_LIMIT = 2000;
 
-/** Any change to dishes, quantities, prices, limits or address gives a different fingerprint. */
+/**
+ * Any change to dishes, quantities, prices, limits or address gives a different fingerprint. The version makes it
+ * final: changing the cart and changing it back does not bring an old yes to life, and neither does a new cart
+ * with the same dish.
+ */
 function fingerprint(cart: CartState, profile: Profile): string {
   const facts = {
+    version: cart.version,
     lines: cart.lines.map((l) => [l.dish.id, l.quantity, l.dish.price]).sort(),
     limits: [[...cart.extraAllergens].sort(), cart.extraDiet, [...profile.allergens].sort(), profile.diet],
     address: [profile.address, profile.lat, profile.lng],
@@ -30,15 +35,17 @@ async function issueConfirmation(tx: Tx, userId: string, cart: CartState, profil
   return { confirmation_id: id, expires_at: expiresAt.toISOString() };
 }
 
-export async function previewOrder(userId: string, profile: Profile, maxTotal?: number) {
+export async function previewOrder(userId: string, profile: Profile, limits: OrderLimits = {}) {
+  await rememberLimits(userId, limits);
   return (await getDb()).transaction(async (tx) => {
     await lockCart(tx, userId);
     const cart = await readCart(tx, userId);
     if (cart.lines.length === 0) throw new CommerceError("EMPTY_CART", "The cart is empty. Add a dish first.");
     assertOrderable(cart, profile);
     const summary = presentCart(cart, profile);
-    if (maxTotal !== undefined && summary.total > maxTotal) {
-      throw new CommerceError("OVER_MAX_TOTAL", `The total is ₹${summary.total}, above the ₹${maxTotal} limit the user gave.`);
+    if (cart.maxTotal !== null && summary.total > cart.maxTotal) {
+      throw new CommerceError("OVER_MAX_TOTAL",
+        `The total is ₹${summary.total}, above the ₹${cart.maxTotal} limit the user gave. Ask the user. If they agree to pay more, pass the new amount as max_total.`);
     }
     const highValue = summary.total > HIGH_VALUE_LIMIT;
     return {
