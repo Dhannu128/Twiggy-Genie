@@ -137,6 +137,12 @@ export function presentCart(cart: CartState, profile: Profile) {
   };
 }
 
+/** Allergies and a diet said for the current order, for lists that are not the cart itself. */
+export async function cartLimits(userId: string): Promise<OrderLimits> {
+  const { extraAllergens, extraDiet } = await (await getDb()).transaction((tx) => readCart(tx, userId));
+  return { extraAllergens, extraDiet: extraDiet ?? undefined };
+}
+
 export async function viewCart(userId: string, profile: Profile) {
   return (await getDb()).transaction(async (tx) => presentCart(await readCart(tx, userId), profile));
 }

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { travelMinutes } from "@/lib/domain/eta";
+import { momentFor } from "@/lib/domain/moment";
 import { canCancel, currentStatus, timeline } from "@/lib/domain/order-status";
 import { findSafetyProblem, parseAllergens } from "@/lib/domain/safety";
 import { allowToolCall } from "@/lib/services/rate-limit";
+import dishes from "../data/dishes.json";
 
 const dish = { name: "Test dish", vegType: "veg" as const, jainFriendly: false, allergens: [] };
 
@@ -36,6 +38,21 @@ it("stops a runaway loop of tool calls, and lets it go on after a minute", () =>
   const allowed = (now: number) => allowToolCall("looping", 3, now);
   expect([0, 1, 2, 3].map(allowed)).toEqual([true, true, true, false]);
   expect(allowed(60_000)).toBe(true);
+});
+
+describe("what suits the moment", () => {
+  it.each([
+    [8, null, "For breakfast"], [13, null, "For lunch"], [17, null, "For chai time"], [21, null, "For dinner"], [2, null, "For a late bite"],
+    [21, { temperature: 24, raining: true }, "For the rain"], [13, { temperature: 38, raining: false }, "To cool down"],
+    [8, { temperature: 9, raining: false }, "To warm up"], [13, { temperature: 26, raining: false }, "For lunch"],
+  ])("at %i with %j it is %s", (hour, weather, title) => expect(momentFor(hour, weather).title).toBe(title));
+
+  it("only names dishes that the catalogue has", () => {
+    const known = new Set(dishes.map((d) => d.name.replace(/\s*\(.*\)$/, "")));
+    for (let hour = 0; hour < 24; hour++) for (const weather of [null, ...[5, 25, 40].map((temperature) => ({ temperature, raining: temperature === 25 }))]) {
+      expect(momentFor(hour, weather).dishes.filter((d) => !known.has(d))).toEqual([]);
+    }
+  });
 });
 
 describe("ETA and the order simulator", () => {

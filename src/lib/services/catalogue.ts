@@ -88,8 +88,8 @@ function readDescribingWords(filters: SearchFilters): SearchFilters {
   };
 }
 
-export async function searchCatalogue(profile: Profile, asked: SearchFilters, explainEmpty = true) {
-  const filters = readDescribingWords(asked);
+/** Every open and safe dish that fits the filters. What was left out is counted, so that nothing vanishes in silence. */
+async function findMatches(profile: Profile, filters: SearchFilters) {
   const where: SQL[] = [eq(restaurants.city, profile.city)];
   if (filters.cuisine) where.push(sql`position(lower(${filters.cuisine}) in lower(${restaurants.cuisine})) > 0`);
   if (filters.minRating !== undefined) where.push(sql`${restaurants.rating} >= ${filters.minRating}`);
@@ -110,7 +110,7 @@ export async function searchCatalogue(profile: Profile, asked: SearchFilters, ex
   const rules = rulesFor(profile, filters.extraAllergens, filters.extraDiet);
   const hidden = { allergen: 0, diet: 0 };
   const closed = new Map<string, { id: string; name: string; open_hours: string }>();
-  const groups = new Map<string, Match[]>();
+  const matches: Match[] = [];
   for (const { dish, restaurant } of rows) {
     const eta = dish.prepMinutes + travelMinutes(restaurant, profile);
     if (filters.maxEtaMinutes !== undefined && eta > filters.maxEtaMinutes) continue;
@@ -126,13 +126,20 @@ export async function searchCatalogue(profile: Profile, asked: SearchFilters, ex
       continue;
     }
     const name = dish.name.toLowerCase();
-    const match = { dish, restaurant, eta, named: wanted.filter((word) => name.includes(word)).length };
-    groups.set(restaurant.id, [...(groups.get(restaurant.id) ?? []), match]);
+    matches.push({ dish, restaurant, eta, named: wanted.filter((word) => name.includes(word)).length });
   }
+  return { matches, wanted, rules, hidden, closed: [...closed.values()] };
+}
+
+export async function searchCatalogue(profile: Profile, asked: SearchFilters, explainEmpty = true) {
+  const filters = readDescribingWords(asked);
+  const { matches, wanted, rules, hidden, closed } = await findMatches(profile, filters);
+  const groups = new Map<string, Match[]>();
+  for (const m of matches) groups.set(m.restaurant.id, [...(groups.get(m.restaurant.id) ?? []), m]);
 
   // The best dish of each restaurant decides the order of the restaurants.
   const better = BEST_FIRST[filters.sort ?? "rating"];
-  const found = [...groups.values()].map((matches) => matches.sort((a, b) => better(a, b) || a.dish.id.localeCompare(b.dish.id)))
+  const found = [...groups.values()].map((group) => group.sort((a, b) => better(a, b) || a.dish.id.localeCompare(b.dish.id)))
     .sort((a, b) => better(a[0]!, b[0]!) || a[0]!.dish.id.localeCompare(b[0]!.dish.id));
   const suggestion = found.length === 0 ? explainEmpty && await explainNothing(profile, filters, hidden) : explainOthers(wanted, found);
 
@@ -141,13 +148,13 @@ export async function searchCatalogue(profile: Profile, asked: SearchFilters, ex
     applied_rules: { diets: rules.diets, avoiding_allergens: rules.allergens, cannot_check: profile.uncheckedAllergens },
     total_restaurants: found.length,
     hidden_for_safety: hidden,
-    restaurants: found.slice(0, filters.limit ?? 5).map((matches) => ({
-      ...presentRestaurant(matches[0]!.restaurant),
-      eta_minutes: Math.min(...matches.map((m) => m.eta)),
-      matching_dish_count: matches.length,
-      dishes: matches.slice(0, DISHES_PER_RESTAURANT).map((m) => presentDish(m.dish, m.eta)),
+    restaurants: found.slice(0, filters.limit ?? 5).map((group) => ({
+      ...presentRestaurant(group[0]!.restaurant),
+      eta_minutes: Math.min(...group.map((m) => m.eta)),
+      matching_dish_count: group.length,
+      dishes: group.slice(0, DISHES_PER_RESTAURANT).map((m) => presentDish(m.dish, m.eta)),
     })),
-    closed_now: [...closed.values()].slice(0, 3),
+    closed_now: closed.slice(0, 3),
     ...(suggestion ? { suggestion } : {}),
   };
 }
@@ -161,6 +168,39 @@ const BEST_FIRST: Record<SearchOrder, (a: Match, b: Match) => number> = {
   eta: (a, b) => a.eta - b.eta || byRating(a, b),
   spice: (a, b) => b.dish.spiceLevel - a.dish.spiceLevel || byRating(a, b),
 };
+
+/** "Paneer Biryani (Large)" and "Paneer Biryani" are the same thing to someone who is only looking around. */
+const plainName = (dish: Dish) => dish.name.replace(/\s*\(.*\)$/, "");
+
+/** For people who are only looking around: an hour of waiting costs a dish as much as one star. */
+const worth = ({ dish, eta }: Match) => dish.rating - eta / 60;
+
+const SHELF = 8;
+
+/** The best dish of every kind for the home screen, at most two from one restaurant. Dishes in `first` go before the rest. */
+export async function pickDishes(profile: Profile, filters: SearchFilters, first: readonly string[] = []) {
+  const { matches, hidden } = await findMatches(profile, filters);
+  const suits = (m: Match) => (first.includes(plainName(m.dish)) ? 0 : 1);
+  matches.sort((a, b) => suits(a) - suits(b) || worth(b) - worth(a) || a.dish.id.localeCompare(b.dish.id));
+  const picked: Match[] = [];
+  for (const match of matches) {
+    // One full row of dishes that suit the moment is better than two rows that mostly do not.
+    if (picked.length === SHELF || (picked.length >= SHELF / 2 && first.length > 0 && suits(match) === 1)) break;
+    if (picked.some((p) => plainName(p.dish) === plainName(match.dish))) continue;
+    if (picked.filter((p) => p.restaurant.id === match.restaurant.id).length < 2) picked.push(match);
+  }
+  return {
+    dishes: picked.slice(0, picked.length === SHELF || first.length === 0 ? SHELF : SHELF / 2).map((m) => ({ ...presentDish(m.dish, m.eta), restaurant: m.restaurant.name })),
+    total: matches.length, hidden_for_safety: hidden,
+  };
+}
+
+/** The kitchens with an open restaurant in this city. */
+export async function openKitchens(city: Profile["city"]): Promise<string[]> {
+  const rows = await (await getDb()).selectDistinct({ cuisine: restaurants.cuisine }).from(restaurants)
+    .where(and(eq(restaurants.city, city), eq(restaurants.isOpen, true)));
+  return rows.map((r) => r.cuisine);
+}
 
 /** "Biryani" also matches the noodles of a place called Biryani Blues. An agent should not sell those as biryani. */
 function explainOthers(wanted: string[], found: Match[][]): string | false {

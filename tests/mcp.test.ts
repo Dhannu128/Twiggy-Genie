@@ -2,6 +2,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { POST as evalToken } from "@/app/api/eval/token/route";
+import { GET as homePicks } from "@/app/api/home/route";
 import { getDb } from "@/db";
 import { confirmations, dishes, orders, restaurants } from "@/db/schema";
 import { findUserByToken } from "@/lib/services/auth";
@@ -239,6 +240,32 @@ describe("search", () => {
     inOrder((await best("price")).map((d) => d.price));
     inOrder((await best("eta")).map((d) => d.eta_minutes));
     inOrder((await best("spice")).map((d) => -d.spice_level));
+  });
+});
+
+describe("the home screen", () => {
+  const home = async (token: string, query = "") => {
+    const response = await homePicks(new Request(`http://test/api/home?${query}`, { headers: { Authorization: `Bearer ${token}` } }), undefined);
+    return (await response.json()) as { title: string; dishes: any[]; kitchens: string[]; hidden_for_safety: { allergen: number; diet: number } };
+  };
+
+  it("shows a full row of different dishes that are safe for this person, and counts the rest", async () => {
+    const { token } = await connect({ diet: "veg", allergens: ["peanut"], city: "Bengaluru" });
+    const { dishes: shown, hidden_for_safety } = await home(token);
+    expect([4, 8]).toContain(shown.length);
+    expect(new Set(shown.map((d) => d.name)).size).toBe(shown.length);
+    for (const d of shown) { expect(d.veg_type).toBe("veg"); expect(d.allergens).not.toContain("peanut"); }
+    expect(hidden_for_safety.diet).toBeGreaterThan(0);
+  });
+
+  it("narrows by kitchen and price, and respects an allergy said for this order", async () => {
+    const { token, call } = await connect({ city: "Bengaluru" });
+    const { title, dishes: shown, kitchens } = await home(token, "cuisine=Desserts&only=cheap");
+    expect(title).toBe("Desserts");
+    expect(kitchens).toContain("Desserts");
+    for (const d of shown) expect(d.price).toBeLessThanOrEqual(200);
+    await call("add_to_cart", { dish_id: "D0001", avoid_allergens: ["dairy"] });
+    for (const d of (await home(token)).dishes) expect(d.allergens).not.toContain("dairy");
   });
 });
 
