@@ -5,6 +5,7 @@
 ```mermaid
 flowchart LR
   B[Browser<br/>chat, thali, tracker] -->|session cookie| R[REST routes<br/>src/app/api]
+  B -->|GET /api/home| R
   B -->|POST /api/chat, streamed| G[Genie agent<br/>src/agent]
   B -->|order events, SSE| R
   X[Claude, Cursor, MCP Inspector] -->|bearer token| M[MCP server, /mcp<br/>src/mcp]
@@ -26,7 +27,7 @@ Genie is an ordinary MCP client. It has the same tools and limits as Claude or C
 | `users`, `profiles` | Account; diet, allergens, city, address, budget |
 | `access_tokens` | Browser sessions and MCP tokens, stored as SHA-256 hashes, with an expiry |
 | `restaurants`, `dishes` | The dataset, with its ids unchanged |
-| `carts`, `cart_items` | One cart per user, from one restaurant, plus limits stated for this order only |
+| `carts`, `cart_items` | One cart per user, from one restaurant, a version that grows with every change, and the allergies, diet and price limit said for this order only |
 | `confirmations` | Ids issued by `preview_order`, with a fingerprint, expiry, step and resulting order |
 | `orders`, `order_items` | Placed orders, with names and prices copied at that moment |
 | `group_links`, `group_picks` | A shared link to one user's cart, and who added what through it |
@@ -56,9 +57,11 @@ sequenceDiagram
 
 **Why this is code and not a prompt.** A prompt is a request that a model can forget, or be talked out of. The confirmation id is a database row that only `preview_order` creates, so `place_order` cannot succeed without a preview, whichever model or client is calling.
 
-Each id belongs to one user, expires after 10 minutes and works once. It stores a hash of the dishes, quantities, prices, diet, allergens and address that were previewed. If any of these change, the id is refused with `CART_CHANGED`. A used id is refused with `ALREADY_ORDERED`, and the answer names the order it placed. A retry after a lost response therefore learns what happened and does not order twice.
+Each id belongs to one user, expires after 10 minutes and works once. It stores a hash of the dishes, quantities, prices, limits, address and cart version that were previewed. If any of these change, the id is refused with `CART_CHANGED`. The version is there so that adding a dish and taking it out again does not bring an old id back to life. A used id is refused with `ALREADY_ORDERED`, and the answer names the order it placed. A retry after a lost response therefore learns what happened and does not order twice.
 
-**What the server cannot know.** The server can prove that a preview happened, but not that a person answered it. With Claude or Cursor, that part depends on the client. MCP has a feature for asking the user directly, called elicitation. `place_order` does not use it, because clients without a person or without support for it could then never order. Genie controls its own chat, so it adds two checks in code: the id must come from an earlier turn, and the latest message must be a clear yes (`src/agent/affirmation.ts`).
+**What the server cannot know.** The server can prove that a preview happened, but not that a person answered it. With Claude or Cursor, that part depends on the client. MCP has a feature for asking the user directly, called elicitation. `place_order` does not use it, because clients without a person or without support for it could then never order. Genie controls its own chat, so it adds two checks in code: the id must come from an earlier turn, and the latest message must be a clear yes (`src/agent/affirmation.ts`). Every word has to belong to a yes. "Yes and a coke" is a change to the order, so it goes to the model.
+
+**Two steps skip the model.** Showing the summary when its button is pressed, and placing the order after a clear yes, leave nothing to decide. `src/agent/direct.ts` makes the one tool call and answers with a fixed sentence, in English, Hinglish or Hindi. The call passes through the same checks as a call from the model. It takes less time, and an order can be finished while the model is out of quota.
 
 ## Connecting an assistant
 
@@ -81,12 +84,15 @@ Some models send `id` for `dish_id`, `"2"` for `2`, or `null` for a field they m
 | Risk | Where it is stopped |
 | --- | --- |
 | Allergen or diet conflict | Checked in `add_to_cart`, again in `preview_order` and again in `place_order` |
-| Allergy mentioned only in chat | Saved on the cart. It can add to the profile's limits, never relax them |
-| An allergen the app does not know | The request fails. Ignoring it silently could hurt someone |
-| Closed restaurant, or one in another city | Refused by the services |
+| Allergy or diet mentioned only in chat | `src/agent/stated-rules.ts` reads it from the user's messages and adds it to every call. It is saved on the cart until the order is placed, even if the call that carried it is refused. It can add to the profile's limits, never relax them. Only a person can clear it, in the app |
+| An allergen the app does not know | A tool call that names it fails, because ignoring it could hurt someone. A test profile may hold one, and every cart and summary then says that the menus cannot confirm it |
+| A misspelt limit, such as `max_totl` | The call fails and lists the arguments the tool takes |
+| Closed restaurant | Refused by the services |
+| Restaurant in another city | Allowed, because the brief does not forbid it, with a warning that Genie has to pass on |
 | A spending limit the model forgets | Genie reads it from the user's messages and adds it to every preview. A clear yes to a named total raises it to that total only, and the summary still needs its own yes |
 | Order above ₹2,000 | Needs a second id, which exists only after the first is used |
-| Instructions hidden in restaurant descriptions | Suspicious sentences are removed. No tool accepts an address or a user id, so text that slips through has little to act on |
+| Instructions hidden in restaurant descriptions | Descriptions are never sent to a model. No tool accepts an address or a user id either |
+| Too many calls | 300 tool calls a minute per user, 600 test tokens and 60 guests per address in 10 minutes |
 | Guessing a password | 10 wrong tries for an email in 15 minutes, then a wait |
 | Reading another user's order | Every query is scoped to the token's user. The answer matches a missing order |
 
@@ -99,6 +105,10 @@ The rule in `src/agent/prompt.ts` is: act if there is anything to search with, a
 - "Make it two" with an empty cart refers to nothing, so Genie asks.
 
 This is a judgement about language, so it belongs to the model. A wrong guess costs one message. Anything that could cost money or cause harm is decided in code.
+
+## The home screen
+
+`GET /api/home` picks dishes without a model. `src/lib/domain/moment.ts` holds the lists: rain asks for something hot and crisp, a hot day for something light, and otherwise the hour decides. The dishes then pass the same diet, allergy and city checks as a search, at most two come from one restaurant, and the screen says how many were left out. The weather comes from Open-Meteo for the user's area, rounded to about 10 km, and is kept for 30 minutes. If it does not answer in 1.5 seconds, the hour decides alone.
 
 ## Group orders
 
@@ -115,7 +125,7 @@ Free Gemini quotas are counted per model, 15 requests a minute when we tested. `
 ## Hosting
 
 - **Where:** Vercel functions and a Neon Postgres, both in Singapore. One order makes several database calls, so the two must sit next to each other. Neon has no region in India.
-- **Release:** Vercel publishes every push to `main`. GitHub runs the type check, the tests on both databases, the build and the 21 trap tasks on the same push, with the Node version that Vercel uses.
+- **Release:** Vercel publishes every push to `main`. GitHub runs the type check, the tests on both databases, the build and the 30 trap tasks on the same push, with the Node version that Vercel uses.
 - **A database that sleeps:** Neon's free plan pauses after five quiet minutes and drops open connections. An unhandled drop stops a Node process, so the pool listens for it and reconnects on the next query (`src/db/index.ts`, tested in `tests/db.test.ts`). `attachDatabasePool` closes idle connections before Vercel pauses a function.
 
 ## What the evals changed
@@ -157,8 +167,9 @@ Free Gemini quotas are counted per model, 15 requests a minute when we tested. `
 | Dishes drawn in code (`DishArt.tsx`) | The dataset has no photos, and stock photos would show food the restaurants do not sell | A new dish gets a plain curry bowl until someone adds its colours |
 | Plain CSS, with `lucide-react` icons and the `vaul` bottom sheet | Small and easy to read. The two libraries cover what is slow to get right by hand | No ready-made component set |
 | Embedded Postgres when `DATABASE_URL` is empty | A reviewer can run the app with no setup | Two drivers, so the tests are run on both |
-| Patterns read a spending limit from chat | Works the same way every time | An unusual phrasing is missed, and then only the prompt protects it |
-| Pattern filter for injected text | Fast and predictable | New wording can get past it, so it is only the outer layer |
+| Patterns read a spending limit from chat | Works the same way every time | An unusual phrasing, such as "two hundred" in words, is missed, and then only the prompt protects it |
+| Restaurant descriptions stay on the server | Some hold instructions for an AI, and none helps to choose a dish | An assistant cannot quote them |
+| Tool calls are counted in memory | No database write on every call | Each server instance counts on its own |
 | `is_open` decides whether a restaurant is open | It is the dataset's explicit flag | `open_hours` is only displayed |
 | The bill is the sum of the dishes | The dataset has no fees or taxes | A real bill would have more lines |
 | In a group order, the host's diet applies to everyone | One set of rules per cart, and nothing unsafe reaches the host | A vegetarian host's friends cannot add chicken |

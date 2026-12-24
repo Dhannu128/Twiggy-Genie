@@ -1,9 +1,26 @@
 # Twiggy Genie
 
-Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
+Order food by saying what you feel like, in the app or from any AI assistant over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
+
+![The home screen: a box to ask Genie, the open kitchens, dishes that suit the hour, and an empty steel thali](docs/home.png)
 
 **Live:** https://twiggy-genie-dhannu.vercel.app  
-**MCP server:** https://twiggy-genie-dhannu.vercel.app/mcp
+**MCP server:** https://twiggy-genie-dhannu.vercel.app/mcp  
+**Short on time?** [WALKTHROUGH.md](WALKTHROUGH.md) shows the main parts in five minutes.
+
+## What is decided in code, and what by the model
+
+| Question | Decided by |
+| --- | --- |
+| What does the user mean, and is there enough to search with? | The model |
+| Which of the safe dishes fits best? | The model |
+| Is this dish safe for this person? | Code, on every call and again before ordering |
+| Is this message a yes? | Code. Every word has to belong to a yes |
+| Is the total within the limit that the user stated? | Code reads the limit from the chat, and the server refuses a higher total |
+| Does this order need a second yes? | Code, above ₹2,000 |
+| Prices, times and totals on the screen | Code draws them from tool results |
+
+![An order summary with the full price, arrival time, address and diet check, in the dark theme](docs/summary.png)
 
 ## Run it locally
 
@@ -83,8 +100,8 @@ Choose the guest option on the first screen, or sign up with any email address. 
 
 | Command | What it checks | Needs a model key |
 | --- | --- | --- |
-| `npm test` | Rules, MCP contract, logins, confirmation, Genie's yes check, spending limit, backup models | No |
-| `npm run traps` | 21 trap tasks against a running MCP server: allergens, budget, injected text, reused ids, other users' orders, plain scripts | No |
+| `npm test` | Rules, MCP contract, logins, confirmation, Genie's yes check, spending limit, home screen, backup models | No |
+| `npm run traps` | 30 trap tasks against a running MCP server: allergens, late allergies, budget, misspelt limits, injected text, reused and revived ids, other users' orders, plain scripts | No |
 | `npm run evals` | The 40 sample intents, end to end | Yes |
 | `npm run evals -- --suite conversations` | 21 longer chats: edits, second thoughts, price limits, pressure, Hinglish, cancelling | Yes |
 | `npm run evals -- --player stranger` | The sample intents with a plain model that knows only the MCP tools | Yes |
@@ -124,24 +141,31 @@ The last four take `--url` to test a live site. The evals play the user over HTT
 | M5 Guardrails in code | Done |
 | M6 Evals | Done, results above |
 | G1 Streaming and tool trace | Done. Dishes can also be added by a tap, without waiting for Genie |
-| G2 Preference memory | Done: the profile and most-ordered dishes reach Genie |
+| G2 Preference memory | Done: the profile and most-ordered dishes reach Genie. Limits said in the chat stay with the order |
 | G3 Live tracking in the chat | Done, over server-sent events |
-| Bonus: voice | Built, not yet tested with a microphone |
+| Bonus: voice in and out | Built, not yet tested with a microphone. Heard words go into the message box, so a misheard "yes" cannot order |
 | Bonus: Hinglish | Done, tested with Gemini from search to tracking |
-| Bonus: time-of-day suggestions | Done: a vague request gets a question suited to the local time |
+| Bonus: suggestions by time and weather | Done: the home screen picks dishes by the hour and the live weather, and Genie knows both |
 | Bonus: group orders | Done: share a link from the cart and friends add dishes |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the data model and the trade-offs, and [DESIGN.md](DESIGN.md) for the rules behind the screens.
 
+## What the safety check covers
+
+Twiggy checks the allergens and the diet marks that the dataset lists for each dish. It cannot know how a kitchen works, and the data does not say whether a dish is vegan or halal. When a profile holds an allergen that the menus do not list, every cart and summary says so.
+
 ## AI usage log
 
-| Phase | What AI did |
-| --- | --- |
-| Research | Claude read the brief and proposed the plan and stack, which I approved |
-| 1 to 3: database, API, MCP server | Claude Code wrote the code and tests |
-| 4: Genie and the screens | Claude Code wrote the code and checked it in a browser with a scripted model |
-| 5: evals and group orders | Claude Code wrote the eval script, ran it, fixed what it showed, and built group orders |
-| Redesign | Claude Code reviewed the first screens, read published UX studies, wrote the design plan, drew the 46 dishes in code and rebuilt the screens |
-| Hardening | Claude Code wrote the trap tasks and longer chats, fixed what they found, and added the link login for assistants |
-| Second design round | Claude Code reviewed the screens as a judge would, read published studies, wrote the plan, rebuilt the results, summary and welcome screens, and checked every flow in a browser |
-| Documents | Claude Code drafted this file and ARCHITECTURE.md |
+I built this with Claude Code. It wrote most of the code. I set the direction, chose between options, tested it on my PC and on the live site, and approved each round.
+
+| Phase | What AI did | What I decided |
+| --- | --- | --- |
+| Research | Read the brief, proposed the plan and the stack | Approved Next.js, Postgres, the MCP SDK and Gemini, and to build in phases |
+| 1 to 3: database, API, MCP server | Wrote the code and tests | To check everything on my PC before hosting it |
+| 4: Genie and the screens | Wrote the code and checked it in a browser with a scripted model | That the first screens were not good enough |
+| 5: evals and group orders | Wrote the eval script, ran it, fixed what it showed, and built group orders | |
+| Redesign, two rounds | Reviewed the screens, read published UX studies, drew the 46 dishes in code and rebuilt the screens | To redo the whole frontend, twice, and to use ready-made parts where they do the job |
+| Hardening | Wrote the trap tasks and longer chats, fixed what they found, and added the link login for assistants | To go deeper into how entries are judged |
+| Hosting | Set up Vercel and Neon with me | Vercel and Neon in accounts of their own, instead of a Google Cloud trial |
+| Comparison | Read other public entries for ideas and listed the gaps in this one. No code was copied | To open the app with food, in a look of its own |
+| Documents | Drafted the documents in this repository | |

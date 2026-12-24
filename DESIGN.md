@@ -10,17 +10,22 @@ The order is a steel thali. Dishes land in its bowls as you add them, and the sa
 4. **Code draws the facts.** Prices, times, totals and the labels "Cheapest", "Fastest" and "Top rated" come from tool results, never from the model's sentence.
 5. **One main button at a time.** While Genie waits for a yes, only the summary has the button that orders.
 6. **No surprise at the end.** The summary gives the full price, the arrival time, the address and the diet check before the button.
+7. **Food first.** A new chat opens with dishes that suit the hour, the weather and the person, next to the box to ask for anything else. Looking around needs no model.
 
 ## Colours
 
-| Token | Value | Used for |
-| --- | --- | --- |
-| `--steel`, `--steel-light` | `#dde4e9`, `#f0f4f6` | The plate, the order panel, the user's messages |
-| `--paper`, `--ink`, `--quiet` | `#fff`, `#2a1420`, `#62535c` | Page, text, secondary text |
-| `--beet`, `--beet-deep`, `--beet-soft` | `#a3154f`, `#7f0d3c`, `#fbe6ee` | Things you can press |
-| `--turmeric` | `#f2b21b` | Progress of an order, and stars |
-| `--mint`, `--mint-soft` | `#146c43`, `#dcf1e4` | Vegetarian marks and safety |
-| `--chilli` | `#b02a12` | Spice level, errors, non-vegetarian marks |
+Every token is one `light-dark()` pair in `src/app/globals.css`, so a screen has no separate dark styles. The app follows the device until the person presses the sun or moon in the bar. The plate stays steel in both themes, because it is an object and not a surface.
+
+| Token | Light | Dark | Used for |
+| --- | --- | --- | --- |
+| `--steel`, `--steel-light` | `#dde4e9`, `#f0f4f6` | `#33262f`, `#291c25` | The order panel, cards, the user's messages |
+| `--paper`, `--ink`, `--quiet` | `#fff`, `#2a1420`, `#62535c` | `#1c1118`, `#f8edf1`, `#c3afb9` | Page, text, secondary text |
+| `--beet`, `--beet-deep`, `--beet-soft` | `#a3154f`, `#7f0d3c`, `#fbe6ee` | `#ff9dc1`, `#ffb7d1`, `#4a1a30` | Things you can press |
+| `--button`, `--button-deep` | `#a3154f`, `#7f0d3c` | `#bf1f62`, `#a3154f` | The main button, dark enough for white text in both themes |
+| `--turmeric` | `#f2b21b` | `#f2b21b` | Progress of an order, and stars |
+| `--mint`, `--mint-deep`, `--mint-soft` | `#146c43`, `#0d4a2d`, `#dcf1e4` | `#74d3a0`, `#c2efd5`, `#143527` | Vegetarian marks and safety |
+| `--chilli`, `--egg` | `#b02a12`, `#8a5a00` | `#ff947d`, `#f0b84a` | Spice level, errors, and the marks for non-vegetarian and egg dishes |
+| `--edge`, `--beet-edge` | `#8b98a3`, `#d8a3b8` | `#87717d`, `#8b4a66` | Borders of fields and of quiet buttons |
 
 Type is Anek Latin with Anek Devanagari, one family drawn for both scripts, because people write to Genie in English, Hindi and Hinglish.
 
@@ -28,14 +33,29 @@ Type is Anek Latin with Anek Devanagari, one family drawn for both scripts, beca
 
 - From 900px up, the chat is on the left and the thali on the right.
 - Below that, the thali is a bar at the bottom that opens as a sheet. It appears only when there is a cart or an order on its way.
-- Search results and menus are rows, not cards, so prices and times line up and can be compared.
+- Search results and menus are rows, so prices and times line up and can be compared. The home screen shows the same dishes as cards, because there people look around and compare nothing yet.
+- Cards come in full rows: eight, or four when fewer dishes suit the moment. On a phone they are two across, and the kitchens scroll sideways.
+
+## States
+
+| Part | Waiting | Empty | Refused or failed |
+| --- | --- | --- | --- |
+| Home dishes | Eight blank cards | "Nothing open near you fits that", with what to try | The reason, and "Try again" |
+| Add button | Disabled until the server answers | | The reason under the dish. For another restaurant, "Clear it and add this" |
+| Genie's reply | "Genie is thinking", then the step it is on | | What to check, and "Try again" |
+| Summary | | | "Your thali has changed since this summary", and a new review button |
+| Thali | | "Your thali is empty", and what will appear | The reason above the button |
+| Weather | The hour decides | The hour decides | The hour decides |
+
+A dish name wraps and is never cut. An allergen list is always shown in full. Icons without words have a name for screen readers, and every control is at least 44px high.
 
 ## Where things are
 
 | Screen part | File in `src/components` |
 | --- | --- |
 | First screen | `Welcome.tsx` |
-| Chat and layout | `Chat.tsx`, `Message.tsx` |
+| Home: ideas, kitchens, dish cards | `Home.tsx` |
+| Chat and layout | `Chat.tsx`, `Message.tsx`, `ThemeButton.tsx` |
 | A dish that can be added | `DishRows.tsx`, `Stepper.tsx` |
 | Thali, cart and checkout | `OrderPanel.tsx`, `Thali.tsx`, `DishArt.tsx` |
 | Tracking | `OrderTracker.tsx` |
@@ -43,6 +63,6 @@ Type is Anek Latin with Anek Devanagari, one family drawn for both scripts, beca
 
 ## How it was checked
 
-Every flow was run in a browser at 1440px and 390px, and the chat at 320px. axe finds no problems on the welcome, chat, menu, summary, tracking and account screens. A first order can be started with the keyboard alone, and motion stops for people who ask their system for less of it.
+On 25 December 2026 the welcome, home, cart, summary, tracking and account screens were run on the live site at 1440px and 390px, in the light and the dark theme. axe finds no problems on any of them, and nothing scrolls sideways that should not. A first order can be started with the keyboard alone, and motion stops for people who ask their system for less of it.
 
 This was a review against published studies, not a test with real users. The labels and the first question are what such a test should look at first.
