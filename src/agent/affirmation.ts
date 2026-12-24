@@ -1,11 +1,24 @@
 /**
- * Decides whether a message is a clear yes to an order summary, in English or Hinglish.
- * It is strict on purpose: "yes but make it two" is an edit, so it does not count.
+ * Decides whether a message is a clear yes to an order summary, in English, Hinglish or Hindi.
+ * Every word must belong to a yes. Looking for a yes somewhere in the message is not enough:
+ * "yes and a coke" is an edit, "I am allergic to nuts, yes" is a warning, and "haan do kar do" means "make it two".
  */
-const YES = /(^|[^\p{L}])(yes|yep|yeah|yup|ok|okay|sure|confirm(ed)?|go ahead|do it|place (it|the order|order)|order (it|kar\s?do)|proceed|perfect|haan?|haa|ji|theek hai|thik hai|kar\s?do|bhej\s?do|mangwa\s?do|manga\s?do|chalega|pakka|हाँ|हां|ठीक है|कर दो)(?=$|[^\p{L}])/iu;
-const NOT_YET = /(^|[^\p{L}])(no|nope|not|don'?t|but|instead|change|swap|replace|remove|add|wait|stop|cancel|rather|except|without|make it|nahi+n?|nahin|mat|ruko|lekin|badal|hata|नहीं|मत|रुको)(?=$|[^\p{L}])/iu;
+const YES = [
+  "yes", "yep", "yeah", "yup", "ok", "okay", "sure", "fine", "done", "perfect", "correct", "confirm(?:ed)?(?: it| the order)?", "proceed",
+  "go (?:ahead|for it)", "do it", "(?:that|it) is (?:fine|ok|okay|right|correct)", "that'?s (?:fine|ok|okay|right|correct)", "(?:looks|sounds) good",
+  "place(?: it| order| (?:the|my|this) order)", "order (?:it|now)", "(?:order )?(?:kar|bhej|mangwa|manga|laga) (?:do|dijiye|dena)", "(?:order )?(?:kardo|karo|bhejo|mangwao)",
+  "haa?n?(?:ji)?", "ji", "bilkul", "zaroor", "pakka", "chalega", "(?:theek|thik|sahi) hai",
+  "हाँ", "हां", "हा", "जी", "बिल्कुल", "पक्का", "चलेगा", "(?:ठीक|सही) है", "(?:ऑर्डर )?(?:कर|भेज|मंगा|मंगवा) (?:दो|दीजिए|दें)",
+].join("|");
+/** Allowed around a yes, but no yes by themselves. */
+const POLITE = "great|please|pls|plz|bhai|yaar|genie|now|and|then|thanks|thank you|shukriya|dhanyavaad";
+const ONLY_YES = new RegExp(`^(?:(?:${YES}|${POLITE}) )+$`, "u");
+const SAYS_YES = new RegExp(`(?:^| )(?:${YES}) `, "u");
+/** "Ok thanks" often ends a chat, so it is asked again. "Yes, thanks" is a yes. */
+const POLITE_GOODBYE = /^(?:ok|okay|fine|great|sure) (?:thanks|thank you) $/;
 
 export function isClearYes(message: string): boolean {
-  if (/^\s*(👍|✅)\s*$/u.test(message)) return true;
-  return message.length <= 80 && !message.includes("?") && YES.test(message) && !NOT_YET.test(message);
+  if (message.includes("?")) return false;
+  const words = message.toLowerCase().replace(/[👍✅👌]/gu, " yes ").replaceAll("’", "'").replace(/[^\p{L}\p{M}\p{N}']+/gu, " ").trim() + " ";
+  return ONLY_YES.test(words) && SAYS_YES.test(words) && !POLITE_GOODBYE.test(words);
 }

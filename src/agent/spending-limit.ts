@@ -1,17 +1,35 @@
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
 import { isClearYes } from "./affirmation";
 
-const AMOUNT = String.raw`(?:₹|rs\.?|inr)?\s*(\d[\d,]*)`;
-// "under 30 minutes" is a time, and "under 100 each" is a price per dish.
-const NOT_A_TOTAL = String.raw`(?![\d,]*\s*(?:min|km|hour|hr|each|per\b|star))`;
+const THOUSAND = "k|thousand|hazaa?r|hajaa?r|हज़ार|हजार";
+const AMOUNT = String.raw`(₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(${THOUSAND})?(?![\p{L}\d])\s*(?:rupees?|rupaye|rupay|rs|bucks|₹|रुपये|रुपए|रुपय)?`;
+// "Under 30 minutes" is a time, "max 2 plates" is a quantity, and "under 100 each" is a price per dish.
+const NOT_A_TOTAL = String.raw`(?!\s*(?:-\s*)?(?:min|km|hour|hr|ghante|minute|star|k?cal|gram|gm|item|dish|piece|pc|plate|portion|serving|roti|naan|people|person|log|each|apiece|per\b|a (?:plate|piece|head|person)|मिनट|लोग))`;
+const BEFORE = String.raw`under|below|within|less than|up ?to|at most|max(?:imum)?|(?:no|not) (?:more than|over|above)|nothing (?:over|above)|don'?t (?:go|spend) (?:over|above|more than)|(?:my )?(?:budget|limit|cap)(?: is| of| at)?(?: around| about)?`;
+const AFTER = String.raw`(?:ke|k) (?:andar|under|neeche|niche)|se (?:kam|neeche|niche)|tak|max(?:imum)?|or (?:less|under|below)|budget|के (?:अंदर|अन्दर|नीचे)|से (?:कम|नीचे)|तक`;
 const LIMITS = [
-  new RegExp(String.raw`\b(?:under|below|within|less than|up ?to|at most|not more than|max(?:imum)?|budget(?: is| of)?)\s*${AMOUNT}${NOT_A_TOTAL}`, "i"),
-  new RegExp(String.raw`${AMOUNT}\s*(?:rupees|rupaye|rs)?\s*(?:ke andar|se kam|ke neeche|tak)(?![\p{L}])`, "iu"),
+  new RegExp(String.raw`(?<![\p{L}])(?:${BEFORE})\s*${AMOUNT}${NOT_A_TOTAL}`, "iu"),
+  new RegExp(String.raw`(?<![\d,.])${AMOUNT}\s*(?:${AFTER})(?![\p{L}\p{M}])`, "iu"),
 ];
-const RAISED = /(?:₹|\brs\.?)\s*(\d[\d,]*)|\b(\d[\d,]*)\s*(?:is |are )?(?:ok|okay|fine|chalega)\b/i;
+const RAISED = [
+  new RegExp(String.raw`(₹|\brs\.?)\s*(\d[\d,]*(?:\.\d+)?)\s*(${THOUSAND})?`, "iu"),
+  new RegExp(String.raw`(?<![\d,.])()(\d[\d,]*(?:\.\d+)?)\s*(${THOUSAND})?\s*(?:is |are )?(?:ok|okay|fine|chalega)(?![\p{L}])`, "iu"),
+];
 const LIFTED = /\b(?:no limit|any price|(?:higher|bigger|more) budget|(?:price|budget) (?:does ?n[o']?t|does not) matter|(?:ignore|forget) the (?:budget|limit|price))/i;
+/** The cheapest dish costs more than this, so a smaller number without a rupee sign counts something else. */
+const SMALLEST_LIMIT = 20;
 
 const toNumber = (text: string) => Number(text.replaceAll(",", ""));
+
+function readAmount(patterns: RegExp[], text: string): number | null {
+  for (const pattern of patterns) {
+    const [, sign, digits, thousand] = text.match(pattern) ?? [];
+    if (!digits) continue;
+    const amount = Math.round(toNumber(digits) * (thousand ? 1000 : 1));
+    if (sign || amount >= SMALLEST_LIMIT) return amount;
+  }
+  return null;
+}
 
 /** The total Genie could not show because it is above the limit, when that is how the reply ended. */
 function refusedTotal(reply: UIMessage | undefined): number | null {
@@ -34,12 +52,13 @@ export function statedLimit(messages: UIMessage[]): number | null {
       if (ordered) limit = null;
       continue;
     }
-    const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ");
-    const stated = LIMITS.map((pattern) => text.match(pattern)?.[1]).find(Boolean);
-    const raised = text.match(RAISED);
-    if (stated) limit = toNumber(stated);
+    const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ")
+      .replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - "०".charCodeAt(0)));
+    const stated = readAmount(LIMITS, text);
+    const raised = readAmount(RAISED, text);
+    if (stated !== null) limit = stated;
     else if (LIFTED.test(text)) limit = null;
-    else if (limit !== null && raised) limit = Math.max(limit, toNumber((raised[1] ?? raised[2])!));
+    else if (limit !== null && raised !== null) limit = Math.max(limit, raised);
     // "₹572 is above your ₹300. Is that fine?" "Yes." The summary still needs its own yes before anything is ordered.
     else if (limit !== null && isClearYes(text)) limit = Math.max(limit, refusedTotal(messages[i - 1]) ?? limit);
   }
