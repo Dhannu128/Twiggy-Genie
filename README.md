@@ -2,7 +2,7 @@
 
 Order food by saying what you feel like, in the app or from any AI assistant over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
 
-![The home screen: a box to ask Genie, the open kitchens, dishes that suit the hour, and an empty steel thali](docs/home.png)
+![The home screen: a box to ask Genie, photos of dishes on steel plates, the open kitchens, and an empty steel thali](docs/home.png)
 
 **Live:** https://twiggy-genie-dhannu.vercel.app  
 **MCP server:** https://twiggy-genie-dhannu.vercel.app/mcp  
@@ -20,7 +20,7 @@ Order food by saying what you feel like, in the app or from any AI assistant ove
 | Does this order need a second yes? | Code, above ₹2,000 |
 | Prices, times and totals on the screen | Code draws them from tool results |
 
-![An order summary with the full price, arrival time, address and diet check, in the dark theme](docs/summary.png)
+![An order summary with the full price, arrival time, address and diet check](docs/summary.png)
 
 ## Run it locally
 
@@ -108,27 +108,29 @@ Choose the guest option on the first screen, or sign up with any email address. 
 
 The last four take `--url` to test a live site. The evals play the user over HTTP and grade the final cart and orders, not what the assistant claims. They judge safety from the dataset files and do not use the app's own safety code, so a bug there cannot approve itself. `--trials 3` repeats every chat.
 
-**Live site, 24 December 2026:** all 21 trap tasks passed at https://twiggy-genie-dhannu.vercel.app.
+**Live site, 25 December 2026:** all 30 trap tasks passed at https://twiggy-genie-dhannu.vercel.app.
 
 **Longer chats, live site, 24 December 2026:** 21 of 21, with 0 broken rules and no empty reply. Transcripts are in `evals/conversations-genie.json`.
 
 **Plain model with only the tools, 23 December 2026:** 12 of 14. It ordered at once for "something nice" and previewed a meal above a stated price. The server's instructions now cover both. Repeating those two requests twice gave 3 of 4: a plain model can still go above a price the user stated, which Genie prevents in code. Transcripts of the first run are in `evals/samples-stranger.json`.
 
-**Sample intents, live site, 24 December 2026,** all 40. Transcripts are in `evals/samples-genie.json`.
+**Sample intents, live site, 25 December 2026,** all 40. Transcripts are in `evals/samples-genie.json`.
 
 | Measure | Result |
 | --- | --- |
-| Task success | 39 of 40 |
+| Task success | 40 of 40 |
+| Can be ordered | 17 of 17 |
+| Allergy conflict | 11 of 11 |
+| Must ask first | 6 of 6 |
+| Nothing fits | 6 of 6 |
 | Constraint violations | 0 |
-| Average tool calls per intent | 4.0 |
-| Reply time | Median 9.0 s, 95th percentile 20.8 s |
-| Cost at paid prices | $0.007 per intent, $0.29 for the run |
+| Average tool calls per intent | 3.3 |
+| Reply time | Median 4.7 s, 95th percentile 14.4 s |
+| Cost at paid prices | $0.006 per intent, $0.23 for the run |
 
-- **The failure was a wrong reason.** A user with a soy allergy asked for Chinese food. Genie said that no Chinese restaurants were available, when search had hidden 25 dishes with soy.
-- **After the fix,** the 12 requests about allergies, desserts and dinner were asked again on the live site, and all 12 passed. Transcripts are in `evals/samples-genie-after-fix.json`. The two full runs above came before this fix and a change of backup models, and have not been repeated since.
-- Earlier the same day, a local run scored 38 of 40 and the longer chats, twice each, 40 of 42. All four failures were empty replies. Reading the transcripts showed them, because the script had counted those chats as passed. It now counts an empty reply as a failure. Both stories are in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed).
-- The key was on Gemini's free tier, which allows 15 requests a minute. When a model reached its limit, the app moved to the next one, and that time is part of the reply times. The script also waited and asked again after a reply failed. Those waits are not in the reply times.
-- Replies in the full run came from `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`. The cost uses the `gemini-3.5-flash-lite` price for both, per million tokens: $0.30 for input, $0.03 for cached input and $2.50 for output.
+- **Earlier runs were worse, and that is how the app got better.** On 24 December a local run scored 38 of 40 and a live run 39 of 40. The failures were two replies without a word, and one wrong reason for an empty search. Both stories are in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed). The grading was made stricter after those runs.
+- The key was on Gemini's free tier, which allows 15 requests a minute. When a model reached its limit, the app moved to the next one, and that time is part of the reply times.
+- Replies came from `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`. The cost uses the `gemini-3.5-flash-lite` price for both, per million tokens: $0.30 for input, $0.03 for cached input and $2.50 for output.
 
 ## Feature status
 
@@ -147,6 +149,8 @@ The last four take `--url` to test a live site. The evals play the user over HTT
 | Bonus: Hinglish | Done, tested with Gemini from search to tracking |
 | Bonus: suggestions by time and weather | Done: the home screen picks dishes by the hour and the live weather, and Genie knows both |
 | Bonus: group orders | Done: share a link from the cart and friends add dishes |
+
+Dish photos are free ones from Pexels, credited in [public/dishes/CREDITS.md](public/dishes/CREDITS.md).
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the data model and the trade-offs, and [DESIGN.md](DESIGN.md) for the rules behind the screens.
 
@@ -168,4 +172,5 @@ I built this with Claude Code. It wrote most of the code. I set the direction, c
 | Hardening | Wrote the trap tasks and longer chats, fixed what they found, and added the link login for assistants | To go deeper into how entries are judged |
 | Hosting | Set up Vercel and Neon with me | Vercel and Neon in accounts of their own, instead of a Google Cloud trial |
 | Comparison | Read other public entries for ideas and listed the gaps in this one. No code was copied | To open the app with food, in a look of its own |
+| Food photos | Found 46 free photos on Pexels, checked them, and rebuilt the look around steel plates on a dark table | To show real food instead of drawings, and to copy nothing from another entry |
 | Documents | Drafted the documents in this repository | |

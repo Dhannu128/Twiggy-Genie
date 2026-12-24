@@ -164,7 +164,7 @@ Free Gemini quotas are counted per model, 15 requests a minute when we tested. `
 | Stateless MCP server | Any server instance can answer any request | The user is looked up on every call |
 | Tokens for assistants last 60 days, with no refresh token | One less secret to store and explain | The user logs in again after 60 days |
 | Live tracking over SSE | Updates flow one way, and browsers reconnect by themselves | Each moving order holds a connection |
-| Dishes drawn in code (`DishArt.tsx`) | The dataset has no photos, and stock photos would show food the restaurants do not sell | A new dish gets a plain curry bowl until someone adds its colours |
+| One free photo per kind of dish (`public/dishes`) | The dataset has no photos, and people choose food with their eyes | A photo shows the kind of dish and not the exact plate, which the home screen says. A new dish needs a photo, and a test fails without one |
 | Plain CSS, with `lucide-react` icons and the `vaul` bottom sheet | Small and easy to read. The two libraries cover what is slow to get right by hand | No ready-made component set |
 | Embedded Postgres when `DATABASE_URL` is empty | A reviewer can run the app with no setup | Two drivers, so the tests are run on both |
 | Patterns read a spending limit from chat | Works the same way every time | An unusual phrasing, such as "two hundred" in words, is missed, and then only the prompt protects it |

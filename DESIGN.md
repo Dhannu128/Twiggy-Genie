@@ -1,6 +1,6 @@
 # Design
 
-The order is a steel thali. Dishes land in its bowls as you add them, and the same plate follows the order to the door. Everything around it stays quiet.
+A dark beetroot table, seen from above. Every dish is a photo on a steel plate, and the order is a steel thali: dishes land on it as you add them, and it follows the order to the door. Everything around the food stays quiet.
 
 ## Rules
 
@@ -14,12 +14,13 @@ The order is a steel thali. Dishes land in its bowls as you add them, and the sa
 
 ## Colours
 
-Every token is one `light-dark()` pair in `src/app/globals.css`, so a screen has no separate dark styles. The app follows the device until the person presses the sun or moon in the bar. The plate stays steel in both themes, because it is an object and not a surface.
+Every token is one `light-dark()` pair in `src/app/globals.css`, so a screen has no separate dark styles. The app opens dark, because food stands out most there, until the person presses the sun in the bar. The plates stay steel in both themes, because they are objects and not surfaces.
 
 | Token | Light | Dark | Used for |
 | --- | --- | --- | --- |
 | `--steel`, `--steel-light` | `#dde4e9`, `#f0f4f6` | `#33262f`, `#291c25` | The order panel, cards, the user's messages |
-| `--paper`, `--ink`, `--quiet` | `#fff`, `#2a1420`, `#62535c` | `#1c1118`, `#f8edf1`, `#c3afb9` | Page, text, secondary text |
+| `--table`, `--light`, `--card` | `#eef2f5`, `#ffffff`, `#fff` | `#1d0f18`, `#5a1c3d`, `#2c1a26` | The table, the light that falls on it, and dish cards |
+| `--paper`, `--ink`, `--quiet` | `#fff`, `#2a1420`, `#62535c` | `#1d0f18`, `#f8edf1`, `#c3afb9` | Page, text, secondary text |
 | `--beet`, `--beet-deep`, `--beet-soft` | `#a3154f`, `#7f0d3c`, `#fbe6ee` | `#ff9dc1`, `#ffb7d1`, `#4a1a30` | Things you can press |
 | `--button`, `--button-deep` | `#a3154f`, `#7f0d3c` | `#bf1f62`, `#a3154f` | The main button, dark enough for white text in both themes |
 | `--turmeric` | `#f2b21b` | `#f2b21b` | Progress of an order, and stars |
@@ -29,11 +30,20 @@ Every token is one `light-dark()` pair in `src/app/globals.css`, so a screen has
 
 Type is Anek Latin with Anek Devanagari, one family drawn for both scripts, because people write to Genie in English, Hindi and Hinglish.
 
+## Photos
+
+- The dataset has none, so there is one free photo from Pexels for each of the 46 dishes, with its photographer in [CREDITS.md](public/dishes/CREDITS.md). None was taken from another app.
+- A dish is always seen from above in a round steel plate. The table, the cards, the thali and past orders all use that one form.
+- The plates beside the question are dishes that this person can eat, never a picture of something they avoid.
+- A photo shows the kind of dish, and the home screen says so. The name, the diet mark and the allergens are always written next to it.
+- The light on the table changes with the sky at the person's place.
+
 ## Layout
 
 - From 900px up, the chat is on the left and the thali on the right.
 - Below that, the thali is a bar at the bottom that opens as a sheet. It appears only when there is a cart or an order on its way.
 - Search results and menus are rows, so prices and times line up and can be compared. The home screen shows the same dishes as cards, because there people look around and compare nothing yet.
+- Beside the question, plates run off the edge of the table. On a phone they move above it, so the question never stands on a photo.
 - Cards come in full rows: eight, or four when fewer dishes suit the moment. On a phone they are two across, and the kitchens scroll sideways.
 
 ## States
@@ -54,10 +64,11 @@ A dish name wraps and is never cut. An allergen list is always shown in full. Ic
 | Screen part | File in `src/components` |
 | --- | --- |
 | First screen | `Welcome.tsx` |
-| Home: ideas, kitchens, dish cards | `Home.tsx` |
+| Home: plates, ideas, kitchens, dish cards | `Home.tsx`, `Table.tsx` |
+| The photo of a dish | `DishPhoto.tsx`, `public/dishes` |
 | Chat and layout | `Chat.tsx`, `Message.tsx`, `ThemeButton.tsx` |
 | A dish that can be added | `DishRows.tsx`, `Stepper.tsx` |
-| Thali, cart and checkout | `OrderPanel.tsx`, `Thali.tsx`, `DishArt.tsx` |
+| Thali, cart and checkout | `OrderPanel.tsx`, `Thali.tsx` |
 | Tracking | `OrderTracker.tsx` |
 | Group order | `GroupShare.tsx`, `GroupMenu.tsx` |
 
