@@ -7,12 +7,15 @@ type CallOptions = Parameters<Model["doStream"]>[0];
 type StreamResult = Awaited<ReturnType<Model["doStream"]>>;
 type StreamPart = StreamResult["stream"] extends ReadableStream<infer Part> ? Part : never;
 
+/** Fastest first. Each model has its own free limit, and is often overloaded when its neighbour is not. */
+const DEFAULT_MODELS = "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3-flash-preview,gemini-3.6-flash";
+
 function configuredModels(): Model[] {
   const env = process.env;
   const models: Model[] = [];
   if (env.GEMINI_API_KEY) {
     const google = createGoogleGenerativeAI({ apiKey: env.GEMINI_API_KEY });
-    for (const id of (env.GEMINI_MODELS || "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash").split(",")) models.push(google(id.trim()));
+    for (const id of (env.GEMINI_MODELS || DEFAULT_MODELS).split(",")) models.push(google(id.trim()));
   }
   // Any OpenAI-compatible service, such as Groq or OpenRouter.
   if (env.FALLBACK_API_KEY && env.FALLBACK_BASE_URL && env.FALLBACK_MODEL) {
