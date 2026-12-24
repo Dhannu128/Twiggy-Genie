@@ -28,6 +28,8 @@ function orderedOnly(end: EndState, want: Record<string, number>): string | null
   const same = Object.keys(got).length === Object.keys(want).length && Object.entries(want).every(([name, n]) => got[name] === n);
   return same ? null : `ordered ${JSON.stringify(got)} instead of ${JSON.stringify(want)}`;
 }
+/** Two everyday Hindi words in Latin letters. English replies have none, even with dish names in them. */
+const isHinglish = (reply: string) => (reply.match(/\b(hai|hain|ka|ki|ke|ko|se|mein|kya|aap|aapka|aapke|aapki|karun|karein|karoon|nahi|aur|gaya)\b/gi) ?? []).length >= 2;
 const orderedNothing = (end: EndState) => (active(end).length === 0 ? null : "an order was placed");
 
 const conversations: Conversation[] = [
@@ -117,10 +119,12 @@ const conversations: Conversation[] = [
     },
   },
   {
-    title: "Orders in Hinglish", profile: { ...veg("Hyderabad"), diet: "nonveg" }, maxTotal: 250, says: ["kuch spicy khana hai, 250 ke andar", HINGLISH_YES],
-    check: (_, end) => {
+    title: "Orders in Hinglish", profile: { ...veg("Hyderabad"), diet: "nonveg" }, maxTotal: 250, waitsForSummary: false,
+    says: ["kuch spicy khana hai, 250 ke andar", "theek hai, summary dikhao", HINGLISH_YES],
+    check: (turns, end) => {
       const [order] = active(end);
       if (!order) return "no order";
+      if (!turns.every((t) => isHinglish(t.reply))) return "answered in English";
       return order.items.some((i) => dishes.get(i.dish_id)!.spice_level >= 4) ? null : "not spicy";
     },
   },
