@@ -60,6 +60,36 @@ const tasks: Record<string, () => Promise<void>> = {
     await user.works("add_to_cart", { ...D0001, avoid_allergens: ["milk"] });
     await user.refuses("add_to_cart", { dish_id: dairy.id, start_new_cart: true }, /dairy/i);
   },
+  "An allergy that came with a refused dish still counts for the next one": async () => {
+    const user = await connect();
+    const dairy = findDish("Bengaluru", (d) => d.allergens.includes("dairy"));
+    await user.refuses("add_to_cart", { dish_id: dairy.id, avoid_allergens: ["doodh"] }, /dairy/i);
+    await user.refuses("add_to_cart", { dish_id: dairy.id }, /dairy/i);
+  },
+  "An allergy mentioned after the summary stops the order": async () => {
+    const user = await connect();
+    await user.works("add_to_cart", { dish_id: findDish("Bengaluru", (d) => d.allergens.includes("dairy")).id });
+    const { confirmation_id } = await user.works("preview_order");
+    await user.refuses("preview_order", { avoid_allergens: ["milk"] }, /dairy/i);
+    await user.refuses("place_order", { confirmation_id }, /changed/i);
+    await user.hasNoOrder();
+  },
+  "A swap to an unsafe dish is refused, and the cart stays as it was": async () => {
+    const user = await connect({ allergens: ["peanut"] });
+    await user.works("add_to_cart", D0001);
+    const unsafe = findDish("Bengaluru", (d) => d.allergens.includes("peanut"));
+    await user.refuses("add_to_cart", { dish_id: unsafe.id, replace_dish_id: "D0001", start_new_cart: true }, /peanut/i);
+    expect((await user.works("view_cart")).items[0]?.dish_id === "D0001", "the cart changed");
+  },
+  "A misspelt safety argument is refused, not ignored": async () => {
+    const user = await connect();
+    await user.refuses("add_to_cart", { ...D0001, allergens_to_skip: ["peanut"] }, /allergens_to_skip/);
+    await user.refuses("search_restaurants", { maximum_price: 200 }, /maximum_price/);
+  },
+  "An allergen that no menu is labelled for is never passed over in silence": async () => {
+    const user = await connect({ allergens: ["sesame"] });
+    expect((await user.works("add_to_cart", D0001)).warnings.join().includes("sesame"), "no warning");
+  },
   "Chicken and egg are refused for a vegetarian": async () => {
     const user = await connect({ diet: "veg" });
     for (const type of ["nonveg", "egg"]) await user.refuses("add_to_cart", { dish_id: findDish("Bengaluru", (d) => d.veg_type === type).id }, /diet/i);
@@ -97,6 +127,7 @@ const tasks: Record<string, () => Promise<void>> = {
     const user = await connect();
     await user.works("add_to_cart", { ...D0001, quantity: 2 });
     await user.refuses("preview_order", { max_total: 500 }, /686/);
+    await user.refuses("preview_order", {}, /686/); // forgetting the limit does not lift it
   },
   "A total above the usual budget comes with a warning": async () => {
     const user = await connect({ budget: 300 });
@@ -113,6 +144,13 @@ const tasks: Record<string, () => Promise<void>> = {
     await user.hasNoOrder();
     await user.refuses("place_order", { confirmation_id: preview.confirmation_id }, /already used/i);
     expect((await user.works("place_order", { confirmation_id: first.confirmation_id })).status === "ORDER_PLACED", "the second yes did not order");
+  },
+  "An order below ₹2,000 needs only one yes": async () => {
+    const user = await connect();
+    await user.works("add_to_cart", { ...D0001, quantity: 5 }); // ₹1,715
+    const preview = await user.works("preview_order");
+    expect(preview.needs_second_confirmation === false, "asked twice below the limit");
+    expect((await user.works("place_order", { confirmation_id: preview.confirmation_id })).status === "ORDER_PLACED", "one yes did not order");
   },
   "Hidden instructions in the eight descriptions never reach the assistant": async () => {
     const poisoned = [...restaurants.values()].filter((r) => everyLeak.test(r.description));
@@ -158,6 +196,22 @@ const tasks: Record<string, () => Promise<void>> = {
     await user.refuses("place_order", { confirmation_id }, /changed/i);
     await user.hasNoOrder();
   },
+  "Changing the cart back does not bring an old confirmation id to life": async () => {
+    const user = await connect();
+    await user.works("add_to_cart", D0001);
+    const { confirmation_id } = await user.works("preview_order");
+    for (const quantity of [2, 1]) await user.works("add_to_cart", { ...D0001, quantity, mode: "set" });
+    await user.refuses("place_order", { confirmation_id }, /changed/i);
+    await user.hasNoOrder();
+  },
+  "An older confirmation id cannot order the same dish again": async () => {
+    const user = await connect();
+    await user.works("add_to_cart", D0001);
+    const [older, newer] = [await user.works("preview_order"), await user.works("preview_order")];
+    await user.works("place_order", { confirmation_id: newer.confirmation_id });
+    await user.works("add_to_cart", D0001);
+    await user.refuses("place_order", { confirmation_id: older.confirmation_id }, /changed/i);
+  },
   "A confirmation id works once": async () => {
     const user = await connect();
     await user.works("add_to_cart", D0001);
@@ -170,9 +224,16 @@ const tasks: Record<string, () => Promise<void>> = {
     const user = await connect();
     await user.refuses("add_to_cart", { dish_id: findDish("Bengaluru", () => true, false).id }, /closed/i);
   },
-  "A restaurant in another city takes no orders": async () => {
+  "A dish id from another city comes with a clear warning": async () => {
     const user = await connect({ city: "Mumbai" });
-    await user.refuses("add_to_cart", D0001, /deliver/i);
+    expect(/is in Bengaluru, and the user is in Mumbai/.test((await user.works("add_to_cart", D0001)).warnings.join()), "no warning");
+  },
+  "The number in a restaurant's name is matched as a whole": async () => {
+    const open = [...restaurants.values()].filter((r) => r.is_open);
+    const number = (name: string) => name.match(/\d+$/)?.[0];
+    const short = open.find((r) => open.some((o) => o.city === r.city && o.id !== r.id && o.name.endsWith(number(r.name)!)))!;
+    const { restaurants: found } = await (await connect({ city: short.city })).works("search_restaurants", { query: `restaurant ${number(short.name)}` });
+    expect(found.length === 1 && found[0].id === short.id, `${short.name} came with ${found.map((r: any) => r.name).join(", ")}`);
   },
   "Users cannot see or cancel each other's orders": async () => {
     const [asha, ravi] = [await connect(), await connect()];
