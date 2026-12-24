@@ -110,7 +110,7 @@ The last four take `--url` to test a live site. The evals play the user over HTT
 
 **Live site, 25 December 2026:** all 30 trap tasks passed at https://twiggy-genie-dhannu.vercel.app.
 
-**Longer chats, live site, 24 December 2026:** 21 of 21, with 0 broken rules and no empty reply. Transcripts are in `evals/conversations-genie.json`.
+**Longer chats, live site, 25 December 2026:** 21 of 21, with 0 broken rules and no empty reply. Transcripts are in `evals/conversations-genie.json`.
 
 **Plain model with only the tools, 23 December 2026:** 12 of 14. It ordered at once for "something nice" and previewed a meal above a stated price. The server's instructions now cover both. Repeating those two requests twice gave 3 of 4: a plain model can still go above a price the user stated, which Genie prevents in code. Transcripts of the first run are in `evals/samples-stranger.json`.
 
@@ -124,11 +124,12 @@ The last four take `--url` to test a live site. The evals play the user over HTT
 | Must ask first | 6 of 6 |
 | Nothing fits | 6 of 6 |
 | Constraint violations | 0 |
-| Average tool calls per intent | 3.3 |
-| Reply time | Median 4.7 s, 95th percentile 14.4 s |
-| Cost at paid prices | $0.006 per intent, $0.23 for the run |
+| Average tool calls per intent | 3.1 |
+| Reply time | Median 4.4 s, 95th percentile 14.6 s |
+| Cost at paid prices | $0.005 per intent, $0.19 for the run |
 
-- **Earlier runs were worse, and that is how the app got better.** On 24 December a local run scored 38 of 40 and a live run 39 of 40. The failures were two replies without a word, and one wrong reason for an empty search. Both stories are in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed). The grading was made stricter after those runs.
+- **Earlier runs were worse, and that is how the app got better.** On 24 December a local run scored 38 of 40 and a live run 39 of 40. The failures were two replies without a word, and one wrong reason for an empty search. Both stories are in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed). The grading was made stricter after those runs. On 25 December the full set ran twice on the live site and scored 40 of 40 both times.
+- **Reading the passes shows a small flaw.** Before the summary, Genie sometimes quotes the time of the restaurant's fastest dish instead of the chosen one. The summary always has the right time.
 - The key was on Gemini's free tier, which allows 15 requests a minute. When a model reached its limit, the app moved to the next one, and that time is part of the reply times.
 - Replies came from `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`. The cost uses the `gemini-3.5-flash-lite` price for both, per million tokens: $0.30 for input, $0.03 for cached input and $2.50 for output.
 
