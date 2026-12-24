@@ -1,9 +1,12 @@
 "use client";
+import { ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { countdown } from "@/lib/domain/order-status";
+import type { Diet } from "@/lib/domain/types";
 import { rupees, type Cart, type TrackedOrder } from "./api";
 import { GroupShare } from "./GroupShare";
 import { STAGES, stageOf } from "./OrderTracker";
+import { DIET_LABEL } from "./ProfileFields";
 import { Stepper } from "./Stepper";
 import { Thali } from "./Thali";
 import { VegMark } from "./VegMark";
@@ -14,7 +17,7 @@ interface Props {
   awaitingYes: boolean;
   /** What the person said they would pay at most, when the total is above it. */
   statedLimit: number | null;
-  onQuantity: (dishId: string, quantity: number) => void; onCheckout: () => void; onFriendPick: () => void; onOrderAgain: (order: TrackedOrder) => void;
+  onQuantity: (dishId: string, quantity: number) => void; onForgetLimits: () => void; onCheckout: () => void; onFriendPick: () => void; onOrderAgain: (order: TrackedOrder) => void;
 }
 
 /** One plate for the whole journey: empty, then filling up, then on its way. */
@@ -27,12 +30,21 @@ export function OrderPanel(props: Props) {
       <Thali dishes={[]} />
       <h2>{cart ? "Your thali is empty" : "Loading your thali"}</h2>
       <p className="hint">Dishes land here as you add them. Nothing is ordered until you say yes.</p>
+      {cart && <ThisOrderOnly cart={cart} onForget={props.onForgetLimits} />}
       {props.error && <p className="error" role="alert">{props.error}</p>}
     </div>
   );
 }
 
-function Filling({ cart, order, address, busy, error, awaitingYes, statedLimit, onQuantity, onCheckout, onFriendPick }: Props & { cart: Cart }) {
+/** What was said in chat for this order only. A person can take it back here. An assistant cannot. */
+function ThisOrderOnly({ cart, onForget }: { cart: Cart; onForget: () => void }) {
+  const { avoiding_allergens: allergens, diet } = cart.limits;
+  if (allergens.length === 0 && !diet) return null;
+  const said = [...(diet ? [DIET_LABEL[diet as Diet].toLowerCase()] : []), ...allergens.map((a) => `no ${a.replace("_", " ")}`)].join(", ");
+  return <p className="safety"><ShieldCheck aria-hidden="true" /><span>For this order, from your chat: {said}. <button className="link" onClick={onForget}>Forget this</button></span></p>;
+}
+
+function Filling({ cart, order, address, busy, error, awaitingYes, statedLimit, onQuantity, onForgetLimits, onCheckout, onFriendPick }: Props & { cart: Cart }) {
   return (
     <div className="panel">
       {order && order.status !== "DELIVERED" && order.status !== "CANCELLED" && <p className="also">Your {order.restaurant.name} order: {STAGES[stageOf(order)]![1].toLowerCase()}</p>}
@@ -52,6 +64,7 @@ function Filling({ cart, order, address, busy, error, awaitingYes, statedLimit, 
       <p>About {cart.eta_minutes} minutes to {address}</p>
       {statedLimit !== null ? <p className="caution">This is above the {rupees(statedLimit)} you asked for.</p>
         : cart.over_budget && <p className="caution">This is above your usual {rupees(cart.budget)}.</p>}
+      <ThisOrderOnly cart={cart} onForget={onForgetLimits} />
       {error && <p className="error" role="alert">{error}</p>}
       {awaitingYes ? <p className="caution">Genie is waiting for your yes in the chat.</p>
         : <button className="primary" disabled={busy} onClick={onCheckout}>{statedLimit === null ? "Review order" : `Review order for ${rupees(cart.total)}`}</button>}

@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { Sky } from "@/lib/domain/moment";
 import type { outputs } from "@/mcp/schemas";
 
 export type Cart = z.infer<typeof outputs.view_cart>;
@@ -6,6 +7,12 @@ export type Preview = z.infer<typeof outputs.preview_order>;
 export type Search = z.infer<typeof outputs.search_restaurants>;
 export type Menu = z.infer<typeof outputs.get_menu>;
 export type TrackedOrder = z.infer<typeof outputs.track_order>;
+
+export interface HomePicks {
+  sky: Sky; title: string; reason: string; has_weather: boolean; kitchens: string[]; total: number;
+  dishes: (Search["restaurants"][number]["dishes"][number] & { restaurant: string })[];
+  hidden_for_safety: Search["hidden_for_safety"];
+}
 
 const NO_ANSWER = "Twiggy did not answer. Check your connection and try again.";
 

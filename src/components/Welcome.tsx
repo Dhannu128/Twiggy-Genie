@@ -1,6 +1,7 @@
 "use client";
 import { ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { GUESTS, type Guest } from "@/lib/domain/guests";
 import { api } from "./api";
 import { Brand } from "./Brand";
 import { ProfileFields, readProfile } from "./ProfileFields";
@@ -11,6 +12,7 @@ const SAMPLE = ["Mysore Masala Dosa", "Paneer Butter Masala", "Lemon Rice", "Gul
 /** The log in page. When an assistant sent the user here, it names that assistant. */
 export function Welcome({ assistant }: { assistant?: string }) {
   const [mode, setMode] = useState<"login" | "signup" | null>(null);
+  const [guest, setGuest] = useState<Guest>("veg");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -50,8 +52,13 @@ export function Welcome({ assistant }: { assistant?: string }) {
       </section>
       <section className="entry">
         {assistant && <h2>{assistant} wants to order food for you. Log in to decide.</h2>}
-        <button className="primary" disabled={busy} onClick={() => enter("/api/auth/demo")}>Try it as a guest</button>
-        <p className="hint">No sign-up. You get a sample profile: vegetarian, allergic to peanuts, in Bengaluru.</p>
+        <fieldset className="choices guests">
+          <legend><h2>Try it as a guest</h2>No sign-up. Choose who you are today, and Genie follows that diet.</legend>
+          {Object.entries(GUESTS).map(([id, { label }]) => (
+            <label key={id}><input type="radio" name="guest" checked={guest === id} onChange={() => setGuest(id as Guest)} /><span>{label}</span></label>
+          ))}
+        </fieldset>
+        <button className="primary" disabled={busy} onClick={() => enter("/api/auth/demo", { guest })}>Start as this guest</button>
         {mode === null ? (
           <div className="doors">
             <button className="secondary" onClick={() => setMode("login")}>Log in</button>

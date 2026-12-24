@@ -5,15 +5,17 @@ import { ArrowUp, ChevronUp, CircleUser, MapPin, Mic, ShieldCheck, Square, Squar
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Drawer } from "vaul";
+import type { Pressed } from "@/agent/buttons";
 import { statedLimit } from "@/agent/spending-limit";
 import type { Diet } from "@/lib/domain/types";
 import type { Favourite } from "@/lib/services/favourites";
 import { api, orderAgain, readable, rupees, type Cart } from "./api";
 import { Brand } from "./Brand";
-import { DishArt } from "./DishArt";
 import type { CartChange } from "./DishRows";
+import { Home } from "./Home";
 import { awaitsYes, Message } from "./Message";
 import { OrderPanel } from "./OrderPanel";
+import { ThemeButton } from "./ThemeButton";
 import { STAGES, stageOf } from "./OrderTracker";
 import { DIET_LABEL } from "./ProfileFields";
 import { useOrders } from "./useOrders";
@@ -23,12 +25,6 @@ import { VegMark } from "./VegMark";
 interface Props { userId: string; name: string; address: string; diet: Diet; allergens: string[]; usual: Favourite | null; hour: number; ask: string }
 
 const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
-
-/** One tap for each cuisine in the catalogue, with a dish everybody can eat as its picture. */
-const CRAVINGS = [
-  ["South Indian", "Masala Dosa"], ["Biryani", "Veg Dum Biryani"], ["Street Food", "Pani Puri"], ["Chinese", "Veg Hakka Noodles"],
-  ["North Indian", "Paneer Butter Masala"], ["Healthy", "Quinoa Salad"], ["Desserts", "Gulab Jamun"],
-] as const;
 
 /** A first question that fits the time of day in India. */
 const forNow = (hour: number) =>
@@ -48,14 +44,14 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
   const spokenAloud = useRef(false);
   const busy = status === "submitted" || status === "streaming";
 
-  const say = useCallback((text: string) => {
+  const say = useCallback((text: string, pressed?: Pressed) => {
     if (!text.trim() || busy) return;
     setSheetOpen(false);
     setDraft("");
-    void sendMessage({ text: text.trim() });
+    void sendMessage({ text: text.trim() }, { body: { pressed } });
   }, [busy, sendMessage]);
 
-  const voice = useVoice(language, useCallback((text: string) => { spokenAloud.current = true; say(text); }, [say]));
+  const voice = useVoice(language, useCallback((text: string) => { spokenAloud.current = true; setDraft(text); }, []));
 
   // The chat survives a reload in this tab. The cart and orders live on the server.
   useEffect(() => {
@@ -94,6 +90,8 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
     setCartBusy(false);
   }
 
+  const forgetLimits = () => { api<Cart>("/api/cart", "DELETE").then(setCart).catch((e: Error) => setCartError(e.message)); };
+
   const submit = (event: FormEvent) => { event.preventDefault(); say(draft); };
   const starters = [
     ...(usual ? [`My usual: ${usual.name} from ${usual.restaurant}`] : []),
@@ -111,9 +109,9 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
   const overLimit = limit !== null && cart !== null && cart.total > limit;
 
   const panel = (
-    <OrderPanel cart={cart} order={newest} address={address} busy={cartBusy || busy} error={cartError} awaitingYes={!busy && awaitsYes(messages.at(-1), cart)} onQuantity={setQuantity} onFriendPick={refreshCart}
+    <OrderPanel cart={cart} order={newest} address={address} busy={cartBusy || busy} error={cartError} awaitingYes={!busy && awaitsYes(messages.at(-1), cart)} onQuantity={setQuantity} onForgetLimits={forgetLimits} onFriendPick={refreshCart}
       statedLimit={overLimit ? limit : null}
-      onCheckout={() => say(overLimit ? `₹${cart!.total} is fine. Show me the order summary` : "Show me the order summary")}
+      onCheckout={() => say(overLimit ? `₹${cart!.total} is fine. Show me the order summary` : "Show me the order summary", "review")}
       onOrderAgain={(o) => say(orderAgain(o))} />
   );
 
@@ -130,20 +128,16 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
         <nav>
           {!fresh && <button className="link" disabled={busy} onClick={() => { sessionStorage.removeItem(storageKey); setMessages([]); }}><SquarePen aria-hidden="true" /><span>New chat</span></button>}
           <Link className="link wide" href="/account#assistant">Use it in Claude</Link>
+          <ThemeButton />
           <Link className="link" href="/account"><CircleUser aria-hidden="true" /><span>Profile</span></Link>
         </nav>
       </header>
       <main className={fresh ? "talk fresh" : "talk"}>
         {fresh ? (
-          <>
-            <h1>What are you hungry for{name === "Guest" ? "" : `, ${name.split(" ")[0]}`}?</h1>
-            <section className="ideas" aria-label="Ideas">
-              <ul className="asks">{starters.map((s) => <li key={s}><button onClick={() => say(s)}>{s}</button></li>)}</ul>
-              <ul className="cravings">
-                {CRAVINGS.map(([cuisine, dish]) => <li key={cuisine}><button onClick={() => say(`Show me ${cuisine} dishes`)}><DishArt name={dish} />{cuisine}</button></li>)}
-              </ul>
-            </section>
-          </>
+            <div className="home">
+              <h1>What are you hungry for{name === "Guest" ? "" : `, ${name.split(" ")[0]}`}?</h1>
+              <Home starters={starters} limits={limits} cart={cart} busy={busy || cartBusy} onSay={say} onChange={changeCart} />
+            </div>
         ) : <div className="feed">
           <h1 className="unseen">Your chat with Genie</h1>
           {messages.slice(0, Math.max(0, lastAsk)).map(show)}
@@ -156,7 +150,7 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
         <form className="composer" onSubmit={submit}>
           {voice.error && <p className="error" role="alert">{voice.error}</p>}
           <div className="box">
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} aria-label="Message to Genie" placeholder={voice.listening ? "Listening" : "What sounds good?"} autoFocus />
+            <input value={draft} onChange={(e) => { spokenAloud.current = false; setDraft(e.target.value); }} maxLength={1000} aria-label="Message to Genie" placeholder={voice.listening ? "Listening" : "What sounds good?"} autoFocus />
             {voice.supported && (
               <>
                 <select aria-label="Voice language" value={language} onChange={(e) => setLanguage(e.target.value as VoiceLanguage)}><option value="en-IN">EN</option><option value="hi-IN">हिं</option></select>

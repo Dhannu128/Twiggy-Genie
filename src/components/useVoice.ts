@@ -3,7 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export type VoiceLanguage = "en-IN" | "hi-IN";
 
-/** Speech in and out with the browser's own engines, so there is no extra key or cost. */
+/**
+ * Speech in and out with the browser's own engines, so there is no extra key or cost.
+ * Words arrive while the person is still talking, and nothing is sent: a misheard "yes" must not order food.
+ */
 export function useVoice(language: VoiceLanguage, onHeard: (text: string) => void) {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
@@ -21,7 +24,8 @@ export function useVoice(language: VoiceLanguage, onHeard: (text: string) => voi
     const w = window as any;
     const r = new (w.SpeechRecognition ?? w.webkitSpeechRecognition)();
     r.lang = language;
-    r.onresult = (event: any) => onHeard(event.results[0][0].transcript);
+    r.interimResults = true;
+    r.onresult = (event: any) => onHeard([...event.results].map((result: any) => result[0].transcript).join(""));
     r.onerror = (event: any) => setError(event.error === "not-allowed" ? "Allow the microphone in your browser to speak to Genie." : "Genie did not catch that. Try again.");
     r.onend = () => setListening(false);
     recognition.current = r;

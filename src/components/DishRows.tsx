@@ -78,13 +78,16 @@ function Row({ dish, tag, quantity, busy, cart, onChange }: { dish: DishRow; tag
   );
 }
 
-interface Props { dishes: DishRow[]; cart?: Cart | null; busy?: boolean; onChange: OnChange }
+interface Props { dishes: DishRow[]; cart?: Cart | null; busy?: boolean; cards?: boolean; onChange: OnChange }
 
-/** Dishes as rows of a menu, so times, ratings and prices line up and can be compared. */
-export function DishRows({ dishes, cart = null, busy = false, onChange }: Props) {
+/**
+ * Dishes as rows of a menu, so times, ratings and prices line up and can be compared. The home screen shows the
+ * same dishes as cards, because there people look around and nothing is being compared yet.
+ */
+export function DishRows({ dishes, cart = null, busy = false, cards = false, onChange }: Props) {
   const tags = tagsFor(dishes);
   return (
-    <ul className="dishes">
+    <ul className={cards ? "dishes cards" : "dishes"}>
       {dishes.map((dish) => (
         <Row key={dish.id} dish={dish} tag={tags.get(dish.id)} busy={busy} cart={cart} onChange={onChange}
           quantity={cart?.items.find((i) => i.dish_id === dish.id)?.quantity ?? 0} />
