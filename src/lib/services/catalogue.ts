@@ -50,6 +50,8 @@ export function presentRestaurant(r: Restaurant) {
 const FILLER = new Set([
   "a", "an", "and", "the", "some", "any", "me", "my", "i", "want", "get", "order", "please", "food", "dish", "meal",
   "for", "with", "from", "of", "in", "something", "restaurant", "near",
+  // No dish says which meal it is for, so these words can only empty a search.
+  "breakfast", "lunch", "dinner",
 ]);
 const singular = (word: string) => (word.length > 3 ? word.replace(/(?<!s)s$/, "") : word);
 
@@ -123,7 +125,6 @@ export async function searchCatalogue(profile: Profile, asked: SearchFilters, ex
       dishes: matches.slice(0, DISHES_PER_RESTAURANT).map((m) => presentDish(m.dish, m.eta)),
     };
   });
-  const nothing = found.length === 0 && hidden.allergen + hidden.diet === 0;
   found.sort((a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes || a.id.localeCompare(b.id));
 
   return {
@@ -133,8 +134,19 @@ export async function searchCatalogue(profile: Profile, asked: SearchFilters, ex
     hidden_for_safety: hidden,
     restaurants: found.slice(0, filters.limit ?? 5),
     closed_now: [...closed.values()].slice(0, 3),
-    ...(nothing && explainEmpty ? { suggestion: await suggestRelaxing(profile, filters) } : {}),
+    ...(found.length === 0 && explainEmpty ? { suggestion: await explainNothing(profile, filters, hidden) } : {}),
   };
+}
+
+/** Tells an agent why a search came back empty, so that it neither guesses a reason nor retries blindly. */
+async function explainNothing(profile: Profile, filters: SearchFilters, hidden: { allergen: number; diet: number }) {
+  if (hidden.allergen + hidden.diet === 0) return suggestRelaxing(profile, filters);
+  const reasons = [
+    ...(hidden.allergen > 0 ? [`${hidden.allergen} contain an allergen the user avoids`] : []),
+    ...(hidden.diet > 0 ? [`${hidden.diet} do not fit the user's diet`] : []),
+  ];
+  return `Open restaurants do serve this, but every matching dish is unsafe for this user: ${reasons.join(" and ")}. `
+    + "Give that as the reason, do not say that nothing is available, and offer something else that is safe.";
 }
 
 const RELAXABLE = {
@@ -151,7 +163,7 @@ async function suggestRelaxing(profile: Profile, filters: SearchFilters): Promis
     if (total_restaurants > 0) helpful.push(`${RELAXABLE[key]} (${total_restaurants} restaurants)`);
   }
   return helpful.length > 0
-    ? `Nothing open matches every filter. Removing one of these finds something: ${helpful.join(", ")}. Tell the user which limit you relaxed.`
+    ? `Nothing open matches every filter. Removing one of these finds something: ${helpful.join(", ")}. Tell the user in everyday words what you left out.`
     : `Nothing open in ${profile.city} matches, even with any one filter removed. Tell the user, and offer something else.`;
 }
 

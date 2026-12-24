@@ -149,6 +149,13 @@ describe("search", () => {
     const { data } = await call("search_restaurants", { query: "prawn curry" });
     expect(data.restaurants).toEqual([]);
     expect(data.hidden_for_safety.allergen).toBeGreaterThan(0);
+    expect(data.suggestion).toContain("contain an allergen the user avoids");
+  });
+
+  it("does not search for the name of a meal", async () => {
+    const { call } = await connect({ city: "Bengaluru", diet: "veg" });
+    const { data } = await call("search_restaurants", { query: "vegetarian dinner", max_price: 350 });
+    expect(data.restaurants.length).toBeGreaterThan(0);
   });
 
   it("reads describing words in the query as filters", async () => {

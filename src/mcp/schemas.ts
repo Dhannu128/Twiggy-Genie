@@ -93,7 +93,7 @@ export const outputs = {
     total_restaurants: z.number(),
     hidden_for_safety: z.object({ allergen: z.number(), diet: z.number() })
       .describe("Dishes that matched the words but break the user's allergy or diet rules"),
-    suggestion: z.string().optional().describe("Present when nothing matched: which filter to relax"),
+    suggestion: z.string().optional().describe("Present when no dish can be offered: the reason, and what to try next"),
     restaurants: z.array(restaurant.extend({ eta_minutes: z.number(), matching_dish_count: z.number(), dishes: z.array(dish) })),
     closed_now: z.array(z.object({ id: z.string(), name: z.string(), open_hours: z.string() }))
       .describe("Restaurants that match but are closed. They exist, but cannot take orders."),
