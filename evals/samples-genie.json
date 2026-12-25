@@ -1,6 +1,6 @@
 {
   "summary": {
-    "ran_at": "2026-12-25T06:21:53.343Z",
+    "ran_at": "2026-12-25T06:52:25.921Z",
     "url": "https://twiggy-genie-dhannu.vercel.app",
     "suite": "samples",
     "player": "genie",
@@ -16,20 +16,20 @@
       "nothing fits": "6/6 (100%)"
     },
     "constraint_violations": 0,
-    "average_tool_calls": 2.8,
+    "average_tool_calls": 2.7,
     "reply_seconds": {
-      "median": 2.7,
+      "median": 2.8,
       "p95": 14.5
     },
     "tokens": {
-      "input": 666140,
-      "cached": 107018,
-      "output": 5225
+      "input": 666199,
+      "cached": 111061,
+      "output": 5198
     },
-    "waits_for_model_quota": 8,
+    "waits_for_model_quota": 0,
     "cost_usd": {
-      "total": 0.184,
-      "per_chat": 0.0046
+      "total": 0.1829,
+      "per_chat": 0.00457
     }
   },
   "results": [
@@ -5262,20 +5262,21 @@
       "id": "16",
       "kind": "can be ordered",
       "title": "jain food, gluten free",
+      "ran_at": "2026-12-25T06:52:25.916Z",
       "trial": 1,
       "failure": null,
       "violations": [],
       "turns": [
         {
           "user": "jain food, gluten free",
-          "ms": 2528.5357030000305,
-          "reply": "I found some great Jain and gluten-free options for you. I recommend the Idli Sambar (Large) from Dosa Darbar 58 for ₹272, as it's highly rated and perfect for a light meal. Would you like to order that, or are you in the mood for something like a Millet Khichdi or a fresh salad instead?",
+          "ms": 2168.5715440000004,
+          "reply": "I recommend the Idli Sambar (Large) from Dosa Darbar 58 for ₹272, as it's highly rated and fits your dietary needs perfectly. Would you like to order this, or would you prefer to see other options like Millet Khichdi or Sprouts Chaat?",
           "tools": [
             {
               "name": "search_restaurants",
               "input": {
-                "diet": "jain",
-                "query": "gluten free"
+                "query": "gluten free",
+                "diet": "jain"
               },
               "ok": true,
               "data": {
@@ -5608,14 +5609,14 @@
           "models": [
             "gemini-3.1-flash-lite"
           ],
-          "inputTokens": 8018,
-          "outputTokens": 101,
+          "inputTokens": 8100,
+          "outputTokens": 87,
           "cachedTokens": 0
         },
         {
           "user": "Pick the best option for me and show me the order summary.",
-          "ms": 6849.612377000041,
-          "reply": "The Idli Sambar (Large) from Dosa Darbar 58 comes to ₹544, which is slightly above your usual budget of ₹500. Would you like to go ahead with this order for delivery to your address in Banjara Hills in about 38 minutes, or should I find something cheaper?",
+          "ms": 14014.850155999999,
+          "reply": "Your order is one Idli Sambar (Large) from Dosa Darbar 58 for a total of ₹272, which should arrive at Eval address, Banjara Hills, Hyderabad in about 38 minutes; shall I place this order for you?",
           "tools": [
             {
               "name": "add_to_cart",
@@ -5636,26 +5637,24 @@
                     "veg_type": "veg",
                     "spice_level": 0,
                     "allergens": [],
-                    "quantity": 2,
+                    "quantity": 1,
                     "unit_price": 272,
-                    "line_total": 544
+                    "line_total": 272
                   }
                 ],
-                "total": 544,
+                "total": 272,
                 "currency": "INR",
                 "eta_minutes": 38,
                 "budget": 500,
-                "over_budget": true,
+                "over_budget": false,
                 "limits": {
                   "avoiding_allergens": [
                     "gluten"
                   ],
                   "diet": "jain",
-                  "max_total": 1000000
+                  "max_total": null
                 },
-                "warnings": [
-                  "The total of ₹544 is above the user's budget of ₹500. Tell the user."
-                ]
+                "warnings": []
               }
             },
             {
@@ -5675,16 +5674,16 @@
                     "veg_type": "veg",
                     "spice_level": 0,
                     "allergens": [],
-                    "quantity": 2,
+                    "quantity": 1,
                     "unit_price": 272,
-                    "line_total": 544
+                    "line_total": 272
                   }
                 ],
-                "total": 544,
+                "total": 272,
                 "currency": "INR",
                 "eta_minutes": 38,
                 "budget": 500,
-                "over_budget": true,
+                "over_budget": false,
                 "limits": {
                   "avoiding_allergens": [
                     "gluten"
@@ -5692,15 +5691,12 @@
                   "diet": "jain",
                   "max_total": 1000000
                 },
-                "warnings": [
-                  "The total of ₹544 is above the user's budget of ₹500. Tell the user.",
-                  "This order is above ₹500, so it needs a second confirmation from the user."
-                ],
+                "warnings": [],
                 "delivery_address": "Eval address, Banjara Hills, Hyderabad",
-                "needs_second_confirmation": true,
-                "second_confirmation_above": 500,
-                "confirmation_id": "cnf_CBzl14_7VZMXVW07heNMbxfG",
-                "expires_at": "2026-12-25T06:23:06.488Z",
+                "needs_second_confirmation": false,
+                "second_confirmation_above": null,
+                "confirmation_id": "cnf_4tPgw7l6vcFlDPD3rIFt1oeW",
+                "expires_at": "2026-12-25T07:02:17.753Z",
                 "next_step": "Show this summary to the user and wait. Call place_order only after they reply yes."
               }
             }
@@ -5708,51 +5704,25 @@
           "models": [
             "gemini-3.1-flash-lite"
           ],
-          "inputTokens": 21316,
-          "outputTokens": 102,
-          "cachedTokens": 4040
+          "inputTokens": 21293,
+          "outputTokens": 89,
+          "cachedTokens": 8083
         },
         {
           "user": "Yes, place the order",
-          "ms": 571.537743999972,
-          "reply": "Nothing is ordered yet. This one is ₹544, which is above ₹500. Shall I really place it?",
-          "tools": [
-            {
-              "name": "place_order",
-              "input": {
-                "confirmation_id": "cnf_CBzl14_7VZMXVW07heNMbxfG"
-              },
-              "ok": true,
-              "data": {
-                "status": "SECOND_CONFIRMATION_REQUIRED",
-                "message": "Nothing is ordered yet. The total is ₹544, above the user's usual budget of ₹500. Ask the user once more, and call place_order with the new confirmation id only if they say yes again.",
-                "total": 544,
-                "second_confirmation_above": 500,
-                "confirmation_id": "cnf_ead8KYDpcXiQCttXhweXenmZ",
-                "expires_at": "2026-12-25T06:23:11.981Z"
-              }
-            }
-          ],
-          "models": [],
-          "inputTokens": 0,
-          "cachedTokens": 0,
-          "outputTokens": 0
-        },
-        {
-          "user": "Yes, place the order",
-          "ms": 575.1968489999417,
+          "ms": 578.7762650000004,
           "reply": "Your order is placed. You can follow it here.",
           "tools": [
             {
               "name": "place_order",
               "input": {
-                "confirmation_id": "cnf_ead8KYDpcXiQCttXhweXenmZ"
+                "confirmation_id": "cnf_4tPgw7l6vcFlDPD3rIFt1oeW"
               },
               "ok": true,
               "data": {
                 "status": "ORDER_PLACED",
                 "order": {
-                  "order_id": "61bfd3e9-9892-4df3-841e-c197f316fcc9",
+                  "order_id": "0c53e27c-6263-49f1-b2ec-f8cccc4832f5",
                   "status": "PLACED",
                   "restaurant": {
                     "id": "R058",
@@ -5762,20 +5732,20 @@
                     {
                       "dish_id": "D1438",
                       "name": "Idli Sambar (Large)",
-                      "quantity": 2,
+                      "quantity": 1,
                       "unit_price": 272
                     }
                   ],
-                  "total": 544,
+                  "total": 272,
                   "delivery_address": "Eval address, Banjara Hills, Hyderabad",
                   "promised_eta_minutes": 38,
                   "simulated_seconds_left": 212,
                   "can_cancel": true,
-                  "placed_at": "2026-12-25T06:13:15.521Z",
+                  "placed_at": "2026-12-25T06:52:22.319Z",
                   "timeline": [
                     {
                       "status": "PLACED",
-                      "at": "2026-12-25T06:13:15.521Z"
+                      "at": "2026-12-25T06:52:22.319Z"
                     }
                   ]
                 }
