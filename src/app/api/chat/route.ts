@@ -45,7 +45,7 @@ export const POST = route(async (request) => {
 
   const stated = statedRules(everything);
   // Somebody whose profile already names an allergy means that one.
-  const said = { token, lastUserMessage, limit: statedLimit(everything), stated: { ...stated, unnamedAllergy: stated.unnamedAllergy && user.profile.allergens.length === 0 }, unseenIds: idsIn(brokenOff) };
+  const said = { token, lastUserMessage, limit: statedLimit(everything), stated: { ...stated, unnamedAllergy: stated.unnamedAllergy && user.profile.allergens.length === 0 }, unseenIds: idsIn(brokenOff), budget: user.profile.budget };
   const step = brokenOff ? null : pressed ?? (isClearYes(lastUserMessage) && waitingId(history) ? "place" : null);
   if (step) {
     await claimChatTurn(user.id);

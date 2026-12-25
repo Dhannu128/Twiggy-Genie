@@ -44,7 +44,7 @@ const refuse = (message: string) => ({
  *
  * What the user said about allergies, diet and money is also added to the calls, even if the model forgot it.
  */
-export function guardTools(tools: ToolSet, lastUserMessage: string, limit: number | null, stated: StatedRules, unseenIds: string[] = []): ToolSet {
+export function guardTools(tools: ToolSet, lastUserMessage: string, limit: number | null, stated: StatedRules, unseenIds: string[] = [], budget = NO_LIMIT): ToolSet {
   const issuedThisTurn = new Set(unseenIds);
   const wrap = (name: string, check?: (input: any) => string | null, adjust = (input: any) => input) => {
     const original = tools[name]!;
@@ -70,8 +70,9 @@ export function guardTools(tools: ToolSet, lastUserMessage: string, limit: numbe
     ...tools,
     ...Object.fromEntries(["search_restaurants", "get_menu", "add_to_cart"].map((name) => [name, wrap(name, undefined, withRules)])),
     // The chat knows the newest limit. Without one, an older limit on the cart has been lifted.
+    // A limit above the saved budget saves the second yes, so it must be the user's. The model's own idea of one does not count.
     preview_order: wrap("preview_order", () => unnamed, (input) =>
-      ({ ...withRules(input), max_total: Math.min(limit ?? NO_LIMIT, input.max_total ?? NO_LIMIT) })),
+      ({ ...withRules(input), max_total: Math.min(limit ?? NO_LIMIT, limit === null && input.max_total > budget ? NO_LIMIT : input.max_total ?? NO_LIMIT) })),
     place_order: wrap("place_order", ({ confirmation_id }) => {
       if (unnamed) return unnamed;
       if (issuedThisTurn.has(confirmation_id)) return "The user has not seen this summary yet. Show it, ask for a yes and stop.";
@@ -96,13 +97,13 @@ function mustAnswer(steps: StepResult<ToolSet, any>[]): boolean {
   return steps.length >= MAX_STEPS - 1 || (refused !== null && refused === refusals(steps.at(-2)));
 }
 
-interface Said { token: string; lastUserMessage: string; limit: number | null; stated?: StatedRules; /** From a reply that broke off before the user could answer it. */ unseenIds?: string[] }
+interface Said { token: string; lastUserMessage: string; limit: number | null; stated?: StatedRules; /** From a reply that broke off before the user could answer it. */ unseenIds?: string[]; /** Saved in the profile. */ budget?: number }
 
 /** The eight MCP tools with Genie's own checks around them. The caller closes the connection. */
-async function guardedTools({ token, lastUserMessage, limit, stated, unseenIds }: Said) {
+async function guardedTools({ token, lastUserMessage, limit, stated, unseenIds, budget }: Said) {
   const client = await connect(token);
   try {
-    return { client, tools: guardTools(await client.tools() as ToolSet, lastUserMessage, limit, stated ?? NO_RULES, unseenIds) };
+    return { client, tools: guardTools(await client.tools() as ToolSet, lastUserMessage, limit, stated ?? NO_RULES, unseenIds, budget) };
   } catch (error) {
     await client.close();
     throw error;

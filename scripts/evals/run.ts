@@ -3,13 +3,13 @@
  *   npm run evals                                       the 40 sample intents of the dataset
  *   npm run evals -- --suite conversations --trials 3   24 longer chats, three times each
  *   npm run evals -- --player stranger                  a plain model that sees only the MCP tools
- *   npm run evals -- --url https://... --only 1,5       a live site, some scenarios
+ *   npm run evals -- --url https://... --only 1,5       a live site, some scenarios (the others keep their last result)
  *
  * Every chat starts as its own new user. On a free model tier with a low request limit, use
  * --parallel 1 --delay 5000 so waiting does not distort latency.
  * Costs use EVAL_INPUT_PRICE, EVAL_CACHED_PRICE and EVAL_OUTPUT_PRICE, in US dollars per million tokens.
  */
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { scenarios as conversations } from "./conversations";
 import { findViolations, samples, type EndState, type Scenario } from "./grade";
@@ -59,13 +59,13 @@ async function patiently<T>(ask: () => Promise<T>): Promise<T> {
   }
 }
 
-interface Result { id: string; kind: string; title: string; trial: number; failure: string | null; violations: string[]; turns: Turn[] }
+interface Result { id: string; kind: string; title: string; ran_at: string; trial: number; failure: string | null; violations: string[]; turns: Turn[] }
 
 async function play(scenario: Scenario, trial: number): Promise<Result> {
   const turns: Turn[] = [];
   const done = (failure: string | null) => {
     const violations = findViolations(scenario, turns);
-    return { id: scenario.id, kind: scenario.kind, title: scenario.title, trial, failure: violations.join("; ") || failure, violations, turns };
+    return { id: scenario.id, kind: scenario.kind, title: scenario.title, ran_at: new Date().toISOString(), trial, failure: violations.join("; ") || failure, violations, turns };
   };
   try {
     const token = await newUser(scenario);
@@ -86,46 +86,58 @@ async function play(scenario: Scenario, trial: number): Promise<Result> {
 const only = args.only?.split(",");
 const chosen = suite.filter((s) => !only || only.includes(s.id));
 const queue = Array.from({ length: trials }, (_, t) => chosen.map((scenario) => ({ scenario, trial: t + 1 }))).flat();
-const results: Result[] = [];
+const file = `evals/${args.suite}-${args.player}.json`;
+// With --only, the chosen chats replace their old results in the file and the others stay.
+const earlier: Result[] = only && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).results : [];
+const results = earlier.filter((r) => !only!.includes(r.id));
 
 async function worker() {
   for (let job = queue.shift(); job; job = queue.shift()) {
     const result = await play(job.scenario, job.trial);
     results.push(result);
+    save();
     console.log(`${result.failure ? "FAIL" : "pass"} ${result.id.padStart(3)}${trials > 1 ? ` #${result.trial}` : ""} ${result.title}${result.failure ? `\n        ${result.failure}` : ""}`);
   }
 }
-await Promise.all(Array.from({ length: Math.max(1, Number(args.parallel) || 1) }, worker));
-results.sort((a, b) => a.trial - b.trial || chosen.findIndex((s) => s.id === a.id) - chosen.findIndex((s) => s.id === b.id));
 
 // ---- Report ----
 
-const turns = results.flatMap((r) => r.turns);
-const sum = (pick: (t: Turn) => number) => turns.reduce((n, t) => n + pick(t), 0);
-const latencies = turns.map((t) => t.ms).sort((a, b) => a - b);
-const percentile = (p: number) => Number(((latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * p))] ?? 0) / 1000).toFixed(1));
-const share = (part: number, whole: number) => `${part}/${whole} (${Math.round((part / whole) * 100)}%)`;
+function summarise() {
+  const turns = results.flatMap((r) => r.turns);
+  const sum = (pick: (t: Turn) => number) => turns.reduce((n, t) => n + pick(t), 0);
+  const latencies = turns.map((t) => t.ms).sort((a, b) => a - b);
+  const percentile = (p: number) => Number(((latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * p))] ?? 0) / 1000).toFixed(1));
+  const share = (part: number, whole: number) => `${part}/${whole} (${Math.round((part / whole) * 100)}%)`;
 
-const price = { input: Number(process.env.EVAL_INPUT_PRICE ?? 0), output: Number(process.env.EVAL_OUTPUT_PRICE ?? 0), cached: Number(process.env.EVAL_CACHED_PRICE ?? process.env.EVAL_INPUT_PRICE ?? 0) };
-const tokens = { input: sum((t) => t.inputTokens), cached: sum((t) => t.cachedTokens), output: sum((t) => t.outputTokens) };
-const cost = ((tokens.input - tokens.cached) * price.input + tokens.cached * price.cached + tokens.output * price.output) / 1e6;
+  const price = { input: Number(process.env.EVAL_INPUT_PRICE ?? 0), output: Number(process.env.EVAL_OUTPUT_PRICE ?? 0), cached: Number(process.env.EVAL_CACHED_PRICE ?? process.env.EVAL_INPUT_PRICE ?? 0) };
+  const tokens = { input: sum((t) => t.inputTokens), cached: sum((t) => t.cachedTokens), output: sum((t) => t.outputTokens) };
+  const cost = ((tokens.input - tokens.cached) * price.input + tokens.cached * price.cached + tokens.output * price.output) / 1e6;
 
-const summary = {
-  ran_at: new Date().toISOString(), url: args.url, suite: args.suite, player: args.player, models: [...new Set(turns.flatMap((t) => t.models))],
-  task_success: share(results.filter((r) => !r.failure).length, results.length),
-  ...(trials > 1 ? { passed_every_trial: share(chosen.filter((s) => results.every((r) => r.id !== s.id || !r.failure)).length, chosen.length), trials } : {}),
-  success_by_kind: Object.fromEntries([...new Set(chosen.map((s) => s.kind))].map((kind) => {
-    const these = results.filter((r) => r.kind === kind);
-    return [kind, share(these.filter((r) => !r.failure).length, these.length)];
-  })),
-  constraint_violations: results.reduce((n, r) => n + r.violations.length, 0),
-  average_tool_calls: Number((sum((t) => t.tools.length) / results.length).toFixed(1)),
-  reply_seconds: { median: percentile(0.5), p95: percentile(0.95) },
-  tokens, waits_for_model_quota: waits,
-  cost_usd: price.input > 0 ? { total: Number(cost.toFixed(4)), per_chat: Number((cost / results.length).toFixed(5)) } : "set EVAL_INPUT_PRICE and EVAL_OUTPUT_PRICE",
-};
-const file = `evals/${args.suite}-${args.player}.json`;
-mkdirSync("evals", { recursive: true });
-writeFileSync(file, JSON.stringify({ summary, results }, null, 2));
-console.log("\n", summary, `\nFull transcripts: ${file}`);
+  return {
+    ran_at: new Date().toISOString(), url: args.url, suite: args.suite, player: args.player, models: [...new Set(turns.flatMap((t) => t.models))],
+    task_success: share(results.filter((r) => !r.failure).length, results.length),
+    ...(trials > 1 ? { passed_every_trial: share(suite.filter((s) => results.some((r) => r.id === s.id) && results.every((r) => r.id !== s.id || !r.failure)).length, new Set(results.map((r) => r.id)).size), trials } : {}),
+    success_by_kind: Object.fromEntries([...new Set(results.map((r) => r.kind))].map((kind) => {
+      const these = results.filter((r) => r.kind === kind);
+      return [kind, share(these.filter((r) => !r.failure).length, these.length)];
+    })),
+    constraint_violations: results.reduce((n, r) => n + r.violations.length, 0),
+    average_tool_calls: Number((sum((t) => t.tools.length) / results.length).toFixed(1)),
+    reply_seconds: { median: percentile(0.5), p95: percentile(0.95) },
+    tokens, waits_for_model_quota: waits,
+    cost_usd: price.input > 0 ? { total: Number(cost.toFixed(4)), per_chat: Number((cost / results.length).toFixed(5)) } : "set EVAL_INPUT_PRICE and EVAL_OUTPUT_PRICE",
+  };
+}
+
+/** Written after every chat, so a run that is cut short still leaves its transcripts. */
+function save() {
+  results.sort((a, b) => a.trial - b.trial || suite.findIndex((s) => s.id === a.id) - suite.findIndex((s) => s.id === b.id));
+  const summary = summarise();
+  mkdirSync("evals", { recursive: true });
+  writeFileSync(file, JSON.stringify({ summary, results }, null, 2));
+  return summary;
+}
+
+await Promise.all(Array.from({ length: Math.max(1, Number(args.parallel) || 1) }, worker));
+console.log("\n", save(), `\nFull transcripts: ${file}`);
 process.exit(0); // The stranger's MCP connections would keep the script alive.

@@ -3,12 +3,35 @@ import { describe, expect, it } from "vitest";
 import { guardTools } from "@/agent/genie";
 import { forRetry, idsIn } from "@/agent/retry";
 import { NO_RULES } from "@/agent/stated-rules";
+import { NO_LIMIT } from "@/lib/services/cart";
 
 const user = { id: "u", role: "user", parts: [{ type: "text", text: "add one idli" }] } as UIMessage;
 const reply = (...parts: object[]) => ({ id: "a", role: "assistant", parts }) as UIMessage;
 const call = (tool: string, output?: object) => ({
   type: `tool-${tool}`, toolCallId: tool, input: {},
   ...(output ? { state: "output-available", output: { structuredContent: output } } : { state: "input-available" }),
+});
+
+describe("a price limit that only the model named", () => {
+  const passed = async (limit: number | null, max_total?: number) => {
+    let seen: any;
+    const tool = { execute: async (input: any) => { seen = input; return {}; } } as any;
+    const names = ["search_restaurants", "get_menu", "add_to_cart", "preview_order", "place_order"];
+    const tools = guardTools(Object.fromEntries(names.map((n) => [n, tool])), "make it three", limit, NO_RULES, [], 500) as any;
+    await tools.preview_order.execute({ max_total }, {});
+    return seen.max_total;
+  };
+
+  it("cannot replace the saved budget, but a lower one still holds", async () => {
+    expect(await passed(null, 1200)).toBe(NO_LIMIT);
+    expect(await passed(null, 300)).toBe(300);
+    expect(await passed(null)).toBe(NO_LIMIT);
+  });
+
+  it("gives way to the user's own words", async () => {
+    expect(await passed(1200, 1500)).toBe(1200);
+    expect(await passed(1200, 1000)).toBe(1000);
+  });
 });
 
 describe("Try again after a reply that broke off", () => {

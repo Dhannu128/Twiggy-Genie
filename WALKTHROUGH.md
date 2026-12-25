@@ -45,7 +45,7 @@ claude mcp login twiggy
 | Part | Code | Checked by |
 | --- | --- | --- |
 | MCP server | `src/mcp` | `tests/mcp.test.ts`, `scripts/evals/traps.ts` |
-| Genie: ask or act, limits from the chat | `src/agent` | `tests/genie.test.ts`, `scripts/evals` |
+| Genie: ask or act, limits from the chat, trying again | `src/agent` | `tests/genie.test.ts`, `tests/retry.test.ts`, `scripts/evals` |
 | Cart, orders, tracking | `src/lib/services`, `src/lib/domain` | `tests/mcp.test.ts`, `tests/domain.test.ts` |
 | Diet and allergy rules | `src/lib/domain/safety.ts` | `tests/domain.test.ts`, traps |
 | Confirmation ids | `src/lib/services/orders.ts` | `tests/mcp.test.ts`, traps |
