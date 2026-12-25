@@ -38,6 +38,25 @@ describe("diet and allergy rules", () => {
     expect(parseAllergens(["moongfali", "doodh", "anda"]).allergens).toEqual(["peanut", "dairy", "egg"]);
     expect(parseAllergens(["mustard"]).unknown).toEqual(["mustard"]);
   });
+
+  it.each([
+    ["peanut allergy", ["peanut"]], ["allergic to peanuts", ["peanut"]], ["severe peanut allergy", ["peanut"]], ["peanut-free", ["peanut"]],
+    ["no peanuts", ["peanut"]], ["lactose intolerance", ["dairy"]], ["milk products", ["dairy"]], ["gluten free", ["gluten"]], ["soya sauce", ["soy"]],
+    ["peanuts/dairy", ["peanut", "dairy"]], ["peanuts and dairy", ["peanut", "dairy"]], ["allergies: nuts, milk", ["peanut", "tree_nut", "dairy"]],
+    ["peanut butter", ["peanut"]], ["shell fish", ["shellfish"]], ["seafood", ["shellfish", "fish"]], ["fish", ["fish"]], ["मूंगफली", ["peanut"]],
+    ["no allergies", []], ["none", []], ["n/a", []], ["", []],
+  ])("reads %j as %j, with nothing left over", (words, allergens) => expect(parseAllergens([words])).toEqual({ allergens, unknown: [] }));
+
+  it("keeps the part it does not know next to the part it does", () => {
+    expect(parseAllergens(["peanuts and sesame seeds"])).toEqual({ allergens: ["peanut"], unknown: ["sesame seeds"] });
+    expect(parseAllergens(["constructor"]).unknown).toEqual(["constructor"]);
+  });
+
+  it("finds fish by the dish's name, because no menu is labelled for it", () => {
+    const fish = { ...dish, name: "Fish Fry (Large)", vegType: "nonveg" as const };
+    expect(findSafetyProblem(fish, { allergens: ["fish"], diets: ["nonveg"] })?.code).toBe("ALLERGEN_CONFLICT");
+    expect(findSafetyProblem(fish, { allergens: ["shellfish"], diets: ["nonveg"] })).toBeNull();
+  });
 });
 
 it("stops a runaway loop of tool calls, and lets it go on after a minute", () => {

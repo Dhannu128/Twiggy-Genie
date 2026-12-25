@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { ALLERGENS, CITIES, VEG_TYPES } from "@/lib/domain/types";
+import { CITIES, LABELLED_ALLERGENS, VEG_TYPES } from "@/lib/domain/types";
 import type { Db } from "./index";
 import { dishes, restaurants } from "./schema";
 
@@ -14,7 +14,7 @@ const restaurantRow = z.object({
 const dishRow = z.object({
   id: z.string(), restaurant_id: z.string(), name: z.string(), veg_type: z.enum(VEG_TYPES),
   jain_friendly: z.boolean(), spice_level: z.number().int().min(0).max(5),
-  allergens: z.array(z.enum(ALLERGENS)), price: z.number().int().positive(),
+  allergens: z.array(z.enum(LABELLED_ALLERGENS)), price: z.number().int().positive(),
   prep_minutes: z.number().int(), rating: z.number(),
 });
 

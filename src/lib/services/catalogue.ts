@@ -2,7 +2,7 @@ import { and, asc, eq, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { dishes, restaurants, type Dish, type Profile, type Restaurant } from "@/db/schema";
 import { travelMinutes } from "@/lib/domain/eta";
-import { findSafetyProblem, type SafetyRules } from "@/lib/domain/safety";
+import { findSafetyProblem, parseAllergens, type SafetyRules } from "@/lib/domain/safety";
 import type { Allergen, Diet } from "@/lib/domain/types";
 import { CommerceError } from "@/lib/errors";
 
@@ -69,11 +69,17 @@ const MILD = ["light", "mild", "halka", "halki"];
 const VEG = ["veg", "vegetarian"];
 
 /**
- * No dish is named "spicy" or "jain", but agents often put such words in the query, in English or in
+ * No dish is named "spicy", "jain" or "gluten free", but agents often put such words in the query, in English or in
  * Hinglish. They become filters here. Dropping them instead would quietly relax what the user asked for.
  */
 function readDescribingWords(filters: SearchFilters): SearchFilters {
-  const words = (filters.query ?? "").split(/\s+/);
+  const free: Allergen[] = [];
+  const query = (filters.query ?? "").replace(/(\p{L}+)[\s-]free(?!\p{L})/giu, (whole, word: string) => {
+    const { allergens } = parseAllergens([word]);
+    free.push(...allergens);
+    return allergens.length > 0 ? " " : whole;
+  });
+  const words = query.split(/\s+/);
   const says = (...options: string[]) => words.some((w) => options.includes(w.toLowerCase()));
   const veg = says(...VEG) && !says("non"); // "non veg" is the opposite
   const describing = [...SPICY, ...MILD, "jain", ...(veg ? VEG : [])];
@@ -84,6 +90,7 @@ function readDescribingWords(filters: SearchFilters): SearchFilters {
     minSpice: filters.minSpice ?? (says(...SPICY) ? 4 : undefined),
     maxSpice: filters.maxSpice ?? (says(...MILD) ? 2 : undefined),
     vegOnly: filters.vegOnly || veg,
+    extraAllergens: [...(filters.extraAllergens ?? []), ...free],
     extraDiet: says("jain") ? "jain" : filters.extraDiet,
   };
 }

@@ -16,11 +16,13 @@ const YES = [
 const POLITE = "great|please|pls|plz|bhai|yaar|genie|now|and|then|thanks|thank you|shukriya|dhanyavaad|भाई|यार|प्लीज़?|कृपया";
 const ONLY_YES = new RegExp(`^(?:(?:${YES}|${POLITE}) )+$`, "u");
 const SAYS_YES = new RegExp(`(?:^| )(?:${YES}) `, "u");
+/** "Ha ha" is a laugh. "Haan haan" is a yes. */
+const LAUGH = /(?:^| )(?:(?:ha|he) (?:ha|he) |हा हा )/;
 /** "Ok thanks" often ends a chat, so it is asked again. "Yes, thanks" is a yes. */
 const POLITE_GOODBYE = /^(?:ok|okay|fine|great|sure) (?:thanks|thank you) $/;
 
 export function isClearYes(message: string): boolean {
   if (message.includes("?")) return false;
   const words = message.normalize("NFC").toLowerCase().replace(/[👍✅👌]/gu, " yes ").replaceAll("’", "'").replace(/[^\p{L}\p{M}\p{N}']+/gu, " ").trim() + " ";
-  return ONLY_YES.test(words) && SAYS_YES.test(words) && !POLITE_GOODBYE.test(words);
+  return ONLY_YES.test(words) && SAYS_YES.test(words) && !POLITE_GOODBYE.test(words) && !LAUGH.test(words);
 }

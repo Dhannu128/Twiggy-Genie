@@ -7,5 +7,8 @@ export type Diet = (typeof DIETS)[number];
 export const VEG_TYPES = ["veg", "egg", "nonveg"] as const;
 export type VegType = (typeof VEG_TYPES)[number];
 
-export const ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"] as const;
+/** The allergens that the menus are labelled for. */
+export const LABELLED_ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"] as const;
+/** What a user can avoid. No menu is labelled for fish, but fish dishes say it in their name. */
+export const ALLERGENS = [...LABELLED_ALLERGENS, "fish"] as const;
 export type Allergen = (typeof ALLERGENS)[number];
