@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Drawer } from "vaul";
 import type { Direct } from "@/agent/direct";
+import { forRetry } from "@/agent/retry";
 import { statedLimit } from "@/agent/spending-limit";
 import type { Diet } from "@/lib/domain/types";
 import type { Favourite } from "@/lib/services/favourites";
@@ -89,6 +90,13 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
   // A pressed button such as "Place order" is gone once Genie answers. The keyboard then goes on from the answer.
   useEffect(() => { if (document.activeElement === document.body) turn.current?.focus({ preventScroll: true }); }, [lastAsk, busy]);
 
+  function tryAgain() {
+    const rest = forRetry(messages);
+    if (rest.at(-1)?.role !== "assistant") return void regenerate();
+    setMessages(rest);
+    void sendMessage();
+  }
+
   /** Dishes are added without the model, so it takes no wait. The server applies the same rules either way. */
   const changeCart = async (change: CartChange) => {
     const changed = await api<Cart>("/api/cart", "POST", { mode: "set", ...change });
@@ -158,7 +166,7 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
             <div className="turn" ref={turn} tabIndex={-1}>
               {messages.slice(Math.max(0, lastAsk)).map((m, i) => show(m, i + Math.max(0, lastAsk)))}
               {status === "submitted" && <p className="working" role="status">Genie is thinking</p>}
-              {error && <p className="error" role="alert">{readable(error)} <button className="link" onClick={() => regenerate()}>Try again</button></p>}
+              {error && <p className="error" role="alert">{readable(error)} <button className="link" onClick={tryAgain}>Try again</button></p>}
             </div>
         </div>}
         <form className="composer" onSubmit={submit}>

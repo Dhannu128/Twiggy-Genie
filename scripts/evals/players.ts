@@ -4,6 +4,7 @@ import {
   DefaultChatTransport, getToolName, isStepCount, isToolUIPart, readUIMessageStream, streamText, type ModelMessage, type ToolSet, type UIMessage,
 } from "ai";
 import { getModel } from "../../src/agent/model";
+import { forRetry } from "../../src/agent/retry";
 
 export interface ToolCall { name: string; input: any; ok: boolean; data: any }
 export interface Turn {
@@ -16,19 +17,26 @@ export type Player = (token: string) => Promise<(text: string) => Promise<Turn>>
 const toToolCall = (name: string, input: unknown, output: any): ToolCall =>
   ({ name, input, ok: Boolean(output && !output.isError), data: output?.structuredContent ?? {} });
 
-/** Genie, over HTTP, exactly as the web app uses it. */
+/** Genie, over HTTP, exactly as the web app uses it. Asking the same thing after a failure is a press on "Try again". */
 export const genie = (url: string): Player => async (token) => {
   const transport = new DefaultChatTransport({ api: `${url}/api/chat`, headers: { Authorization: `Bearer ${token}` } });
   let history: UIMessage[] = [];
+  let brokenOff: { text: string; messages: UIMessage[] } | null = null;
   return async (text) => {
-    const messages: UIMessage[] = [...history, { id: crypto.randomUUID(), role: "user", parts: [{ type: "text", text }] }];
+    const messages: UIMessage[] = brokenOff?.text === text ? forRetry(brokenOff.messages)
+      : [...history, { id: crypto.randomUUID(), role: "user", parts: [{ type: "text", text }] }];
+    const soFar = messages.at(-1)!.role === "assistant" ? messages.at(-1) : undefined;
     const startedAt = performance.now();
     const stream = await transport.sendMessages({ chatId: "eval", messages, trigger: "submit-message", messageId: undefined, abortSignal: undefined });
     let reply: UIMessage | undefined;
     let failure: unknown;
-    for await (const update of readUIMessageStream({ stream, onError: (e) => { failure = e; } })) reply = update;
-    if (failure || !reply) throw failure ?? new Error("Genie sent no reply");
-    history = [...messages, reply];
+    for await (const update of readUIMessageStream({ stream, message: soFar, onError: (e) => { failure = e; } })) reply = update;
+    if (failure || !reply) {
+      brokenOff = { text, messages: reply ? [...messages.filter((m) => m !== soFar), reply] : messages };
+      throw failure ?? new Error("Genie sent no reply");
+    }
+    brokenOff = null;
+    history = [...messages.filter((m) => m !== soFar), reply];
     return {
       user: text, ms: performance.now() - startedAt, reply: reply.parts.map((p) => (p.type === "text" ? p.text : "")).join(""),
       tools: reply.parts.filter(isToolUIPart).map((p) => toToolCall(getToolName(p), p.input, p.state === "output-available" ? p.output : undefined)),

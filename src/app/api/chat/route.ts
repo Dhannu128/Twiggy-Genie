@@ -6,6 +6,7 @@ import { isClearYes } from "@/agent/affirmation";
 import { directInput, STOPPED, waitingId } from "@/agent/direct";
 import { runDirectly, runGenie } from "@/agent/genie";
 import { getModel } from "@/agent/model";
+import { forRetry, idsIn } from "@/agent/retry";
 import { statedLimit } from "@/agent/spending-limit";
 import { statedRules } from "@/agent/stated-rules";
 import { CommerceError } from "@/lib/errors";
@@ -29,12 +30,14 @@ export const POST = route(async (request) => {
   const user = await requireUser(request);
   const token = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1] ?? (await readSessionToken())!;
   const { messages, pressed } = await readBody(request, body);
-  const everything = messages as unknown as UIMessage[];
+  // It ends with a reply when that one broke off and the user tries again.
+  const everything = forRetry(messages as unknown as UIMessage[]);
   const history = everything.slice(-MAX_HISTORY);
 
-  const last = history.at(-1)!;
-  const lastUserMessage = last.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ").trim();
-  if (last.role !== "user" || !lastUserMessage || lastUserMessage.length > MAX_MESSAGE_LENGTH) {
+  const brokenOff = history.at(-1)?.role === "assistant" ? history.at(-1) : undefined;
+  const last = history.at(brokenOff ? -2 : -1);
+  const lastUserMessage = (last?.parts ?? []).map((p) => (p.type === "text" ? p.text : "")).join(" ").trim();
+  if (last?.role !== "user" || !lastUserMessage || lastUserMessage.length > MAX_MESSAGE_LENGTH) {
     throw new CommerceError("BAD_REQUEST", `Send a message of 1 to ${MAX_MESSAGE_LENGTH} characters.`);
   }
   // A cut can leave the history starting with a reply. Models expect the user first.
@@ -42,8 +45,8 @@ export const POST = route(async (request) => {
 
   const stated = statedRules(everything);
   // Somebody whose profile already names an allergy means that one.
-  const said = { token, lastUserMessage, limit: statedLimit(everything), stated: { ...stated, unnamedAllergy: stated.unnamedAllergy && user.profile.allergens.length === 0 } };
-  const step = pressed ?? (isClearYes(lastUserMessage) && waitingId(history) ? "place" : null);
+  const said = { token, lastUserMessage, limit: statedLimit(everything), stated: { ...stated, unnamedAllergy: stated.unnamedAllergy && user.profile.allergens.length === 0 }, unseenIds: idsIn(brokenOff) };
+  const step = brokenOff ? null : pressed ?? (isClearYes(lastUserMessage) && waitingId(history) ? "place" : null);
   if (step) {
     await claimChatTurn(user.id);
     return createUIMessageStreamResponse({ stream: await runDirectly(step, history, said) });

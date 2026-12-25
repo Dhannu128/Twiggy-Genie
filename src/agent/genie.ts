@@ -44,8 +44,8 @@ const refuse = (message: string) => ({
  *
  * What the user said about allergies, diet and money is also added to the calls, even if the model forgot it.
  */
-export function guardTools(tools: ToolSet, lastUserMessage: string, limit: number | null, stated: StatedRules): ToolSet {
-  const issuedThisTurn = new Set<string>();
+export function guardTools(tools: ToolSet, lastUserMessage: string, limit: number | null, stated: StatedRules, unseenIds: string[] = []): ToolSet {
+  const issuedThisTurn = new Set(unseenIds);
   const wrap = (name: string, check?: (input: any) => string | null, adjust = (input: any) => input) => {
     const original = tools[name]!;
     return {
@@ -96,13 +96,13 @@ function mustAnswer(steps: StepResult<ToolSet, any>[]): boolean {
   return steps.length >= MAX_STEPS - 1 || (refused !== null && refused === refusals(steps.at(-2)));
 }
 
-interface Said { token: string; lastUserMessage: string; limit: number | null; stated?: StatedRules }
+interface Said { token: string; lastUserMessage: string; limit: number | null; stated?: StatedRules; /** From a reply that broke off before the user could answer it. */ unseenIds?: string[] }
 
 /** The eight MCP tools with Genie's own checks around them. The caller closes the connection. */
-async function guardedTools({ token, lastUserMessage, limit, stated }: Said) {
+async function guardedTools({ token, lastUserMessage, limit, stated, unseenIds }: Said) {
   const client = await connect(token);
   try {
-    return { client, tools: guardTools(await client.tools() as ToolSet, lastUserMessage, limit, stated ?? NO_RULES) };
+    return { client, tools: guardTools(await client.tools() as ToolSet, lastUserMessage, limit, stated ?? NO_RULES, unseenIds) };
   } catch (error) {
     await client.close();
     throw error;
