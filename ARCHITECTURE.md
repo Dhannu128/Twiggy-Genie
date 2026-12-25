@@ -46,7 +46,7 @@ sequenceDiagram
   A->>U: Shows the summary, asks for a yes
   U->>A: Yes
   A->>T: place_order(confirmation_id)
-  alt total above ₹2,000
+  alt total above ₹2,000, or above the saved budget
     T-->>A: SECOND_CONFIRMATION_REQUIRED + new id
     A->>U: Asks again
     U->>A: Yes
@@ -75,6 +75,8 @@ A script sends a token it already has. A person can give Claude only the `/mcp` 
 
 A stolen code is useless, because the swap also needs a secret that only the assistant knows (PKCE). The client id is the registration itself, encoded, so registrations need no table and nobody can fill the database with them. "Disconnect every assistant" on the profile page deletes the tokens.
 
+**What an assistant's token cannot do.** It can order, but it cannot change the profile, clear the limits of an order, or make more tokens. Those need the browser login (`requirePerson` in `src/lib/http.ts`). Without this, an assistant that was talked into it could switch an allergy off and then order.
+
 ## Clients that are not exact
 
 Some models send `id` for `dish_id`, `"2"` for `2`, or `null` for a field they mean to leave out. `src/mcp/arguments.ts` turns these into the documented form before validation. The published schema stays strict, and a value it cannot understand, such as an unknown allergen, is still refused.
@@ -84,16 +86,20 @@ Some models send `id` for `dish_id`, `"2"` for `2`, or `null` for a field they m
 | Risk | Where it is stopped |
 | --- | --- |
 | Allergen or diet conflict | Checked in `add_to_cart`, again in `preview_order` and again in `place_order` |
+| An allergy written in another way | `parseAllergens` in `src/lib/domain/safety.ts` reads "peanut allergy", "nuts & dairy", `moongfali` and `दूध` as the menu's own words. A word it does not know is refused, never skipped |
+| Fish | The dataset has no fish label, so the name of the dish decides |
+| "I have an allergy", without saying to what | Genie cannot preview or place an order until the food is named |
 | Allergy or diet mentioned only in chat | `src/agent/stated-rules.ts` reads it from the user's messages and adds it to every call. It is saved on the cart until the order is placed, even if the call that carried it is refused. It can add to the profile's limits, never relax them. Only a person can clear it, in the app |
 | An allergen the app does not know | A tool call that names it fails, because ignoring it could hurt someone. A test profile may hold one, and every cart and summary then says that the menus cannot confirm it |
 | A misspelt limit, such as `max_totl` | The call fails and lists the arguments the tool takes |
 | Closed restaurant | Refused by the services |
 | Restaurant in another city | Allowed, because the brief does not forbid it, with a warning that Genie has to pass on |
 | A spending limit the model forgets | Genie reads it from the user's messages and adds it to every preview. A clear yes to a named total raises it to that total only, and the summary still needs its own yes |
-| Order above ₹2,000 | Needs a second id, which exists only after the first is used |
+| Order above ₹2,000, or above the budget in the profile | Needs a second id, which exists only after the first is used. If the user names a higher limit for this order, that limit replaces the budget. The ₹2,000 rule always stays |
 | Instructions hidden in restaurant descriptions | Descriptions are never sent to a model. No tool accepts an address or a user id either |
-| Too many calls | 300 tool calls a minute per user, 600 test tokens and 60 guests per address in 10 minutes |
-| Guessing a password | 10 wrong tries for an email in 15 minutes, then a wait |
+| Too many calls | 300 tool calls a minute per user, 600 test tokens, 60 guests and 30 sign-ups per address in 10 minutes |
+| Guessing a password | 10 wrong tries for an email, or 50 from one address, in 15 minutes, then a wait |
+| Another site showing Twiggy inside a hidden frame | Every page refuses to be framed (`next.config.ts`) |
 | Reading another user's order | Every query is scoped to the token's user. The answer matches a missing order |
 
 ## How Genie decides to ask or act
@@ -125,7 +131,7 @@ Free Gemini quotas are counted per model, 15 requests a minute when we tested. `
 ## Hosting
 
 - **Where:** Vercel functions and a Neon Postgres, both in Singapore. One order makes several database calls, so the two must sit next to each other. Neon has no region in India.
-- **Release:** Vercel publishes every push to `main`. GitHub runs the type check, the tests on both databases, the build and the 30 trap tasks on the same push, with the Node version that Vercel uses.
+- **Release:** Vercel publishes every push to `main`. GitHub runs the type check, the tests on both databases, the build and the 33 trap tasks on the same push, with the Node version that Vercel uses.
 - **A database that sleeps:** Neon's free plan pauses after five quiet minutes and drops open connections. An unhandled drop stops a Node process, so the pool listens for it and reconnects on the next query (`src/db/index.ts`, tested in `tests/db.test.ts`). `attachDatabasePool` closes idle connections before Vercel pauses a function.
 
 ## What the evals changed
@@ -167,6 +173,7 @@ Free Gemini quotas are counted per model, 15 requests a minute when we tested. `
 | One free photo per kind of dish (`public/dishes`) | The dataset has no photos, and people choose food with their eyes | A photo shows the kind of dish and not the exact plate, which the home screen says. A new dish needs a photo, and a test fails without one |
 | Plain CSS, with `lucide-react` icons and the `vaul` bottom sheet | Small and easy to read. The two libraries cover what is slow to get right by hand | No ready-made component set |
 | Embedded Postgres when `DATABASE_URL` is empty | A reviewer can run the app with no setup | Two drivers, so the tests are run on both |
+| The saved budget asks for a second yes, and does not refuse | People go over their usual budget on purpose | One more question. An MCP client that sends a higher `max_total` by itself skips it, up to ₹2,000 |
 | Patterns read a spending limit from chat | Works the same way every time | An unusual phrasing, such as "two hundred" in words, is missed, and then only the prompt protects it |
 | Restaurant descriptions stay on the server | Some hold instructions for an AI, and none helps to choose a dish | An assistant cannot quote them |
 | Tool calls are counted in memory | No database write on every call | Each server instance counts on its own |

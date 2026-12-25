@@ -17,7 +17,7 @@ Order food by saying what you feel like, in the app or from any AI assistant ove
 | Is this dish safe for this person? | Code, on every call and again before ordering |
 | Is this message a yes? | Code. Every word has to belong to a yes |
 | Is the total within the limit that the user stated? | Code reads the limit from the chat, and the server refuses a higher total |
-| Does this order need a second yes? | Code, above ₹2,000 |
+| Does this order need a second yes? | Code, above ₹2,000 or above the budget saved in the profile |
 | Prices, times and totals on the screen | Code draws them from tool results |
 
 ![An order summary with the full price, arrival time, address and diet check](docs/summary.png)
@@ -100,15 +100,15 @@ Choose the guest option on the first screen, or sign up with any email address. 
 
 | Command | What it checks | Needs a model key |
 | --- | --- | --- |
-| `npm test` | Rules, MCP contract, logins, confirmation, Genie's yes check, spending limit, home screen, backup models | No |
-| `npm run traps` | 30 trap tasks against a running MCP server: allergens, late allergies, budget, misspelt limits, injected text, reused and revived ids, other users' orders, plain scripts | No |
+| `npm test` | Rules, MCP contract, logins, what each token may do, confirmation, Genie's yes check, spending limit, allergy words in English, Hinglish and Hindi, home screen, backup models | No |
+| `npm run traps` | 33 trap tasks against a running MCP server: allergens in many wordings, fish, late allergies, budget, misspelt limits, injected text, reused and revived ids, other users' orders, an assistant that tries to switch an allergy off, plain scripts | No |
 | `npm run evals` | The 40 sample intents, end to end | Yes |
-| `npm run evals -- --suite conversations` | 21 longer chats: edits, second thoughts, price limits, pressure, Hinglish, cancelling | Yes |
+| `npm run evals -- --suite conversations` | 24 longer chats: edits, orders above the budget, an allergy that is not named, second thoughts, price limits, pressure, Hinglish, cancelling | Yes |
 | `npm run evals -- --player stranger` | The sample intents with a plain model that knows only the MCP tools | Yes |
 
 The last four take `--url` to test a live site. The evals play the user over HTTP and grade the final cart and orders, not what the assistant claims. They judge safety from the dataset files and do not use the app's own safety code, so a bug there cannot approve itself. `--trials 3` repeats every chat.
 
-**Live site, 25 December 2026:** all 30 trap tasks passed at https://twiggy-genie-dhannu.vercel.app.
+**Live site, 25 December 2026:** all 33 trap tasks passed at https://twiggy-genie-dhannu.vercel.app.
 
 **Longer chats, live site, 25 December 2026:** 21 of 21, with 0 broken rules and no empty reply. Transcripts are in `evals/conversations-genie.json`.
 
@@ -157,7 +157,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the data model and the tr
 
 ## What the safety check covers
 
-Twiggy checks the allergens and the diet marks that the dataset lists for each dish. It cannot know how a kitchen works, and the data does not say whether a dish is vegan or halal. When a profile holds an allergen that the menus do not list, every cart and summary says so.
+Twiggy checks the allergens and the diet marks that the dataset lists for each dish. It cannot know how a kitchen works, and the data does not say whether a dish is vegan or halal. When a profile holds an allergen that the menus do not list, every cart and summary says so. Fish is one that the data does not list as an allergen, so Twiggy looks for it in the name of the dish.
 
 ## AI usage log
 
@@ -174,4 +174,5 @@ I built this with Claude Code. It wrote most of the code. I set the direction, c
 | Hosting | Set up Vercel and Neon with me | Vercel and Neon in accounts of their own, instead of a Google Cloud trial |
 | Comparison | Read other public entries for ideas and listed the gaps in this one. No code was copied | To open the app with food, in a look of its own |
 | Food photos | Found 46 free photos on Pexels, checked them, and rebuilt the look around steel plates on a dark table | To show real food instead of drawings, and to copy nothing from another entry |
+| Second comparison | Read what other entries had added, reviewed the design, accessibility and security of the whole project, and fixed what it found. No code was copied | To take three ideas at most, and to undo anything that made a result worse |
 | Documents | Drafted the documents in this repository | |

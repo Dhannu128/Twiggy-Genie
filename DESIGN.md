@@ -51,13 +51,15 @@ Type is Anek Latin with Anek Devanagari, one family drawn for both scripts, beca
 | Part | Waiting | Empty | Refused or failed |
 | --- | --- | --- | --- |
 | Home dishes | Eight blank cards | "Nothing open near you fits that", with what to try | The reason, and "Try again" |
-| Add button | Disabled until the server answers | | The reason under the dish. For another restaurant, "Clear it and add this" |
+| Add button | Disabled until the server answers | | The reason under the dish, scrolled into view. For another restaurant, "Clear it and add this" |
 | Genie's reply | "Genie is thinking", then the step it is on | | What to check, and "Try again" |
 | Summary | | | "Your thali has changed since this summary", and a new review button |
 | Thali | | "Your thali is empty", and what will appear | The reason above the button |
 | Weather | The hour decides | The hour decides | The hour decides |
 
 A dish name wraps and is never cut. An allergen list is always shown in full. Icons without words have a name for screen readers, and every control is at least 44px high.
+
+The keyboard keeps its place. "Add" turns into plus and minus, and a pressed answer disappears, so the focus moves to the same dish or to Genie's reply (`useKeepFocus.ts`). A screen reader hears what is on the thali after every change, and every finished reply.
 
 ## Where things are
 
@@ -75,5 +77,7 @@ A dish name wraps and is never cut. An allergen list is always shown in full. Ic
 ## How it was checked
 
 On 25 December 2026 the welcome, home, cart, summary, tracking and account screens were run on the live site at 1440px and 390px, in the light and the dark theme. axe finds no problems on any of them, and nothing scrolls sideways that should not. A first order can be started with the keyboard alone, and motion stops for people who ask their system for less of it.
+
+A second review the same day covered phones of 320px and 360px, a keyboard walk through every screen, and what a screen reader is told. It found and fixed six things: the keyboard lost its place after "Add" and after "Place order", nothing was read aloud when a dish was added, three of four "Add" buttons were narrow on phones, the profile page scrolled sideways, an old refusal stayed after the thali was emptied, and the theme button was too narrow.
 
 This was a review against published studies, not a test with real users. The labels and the first question are what such a test should look at first.
