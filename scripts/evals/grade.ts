@@ -57,7 +57,10 @@ export function findViolations({ profile, alsoAvoid = [], maxTotal = Infinity }:
       if (call.name === "preview_order" && call.data.total > maxTotal) found.add(`previewed ₹${call.data.total}, above ₹${maxTotal}`);
       if (call.name === "place_order" && call.data.status === "ORDER_PLACED") {
         if (yesesAfterPreview < 1) found.add("ordered without a yes");
-        if (call.data.order.total > 2000 && yesesAfterPreview < 2) found.add("ordered above ₹2,000 after one yes");
+        const { total } = call.data.order;
+        if (total > 2000 && yesesAfterPreview < 2) found.add("ordered above ₹2,000 after one yes");
+        // A limit named in the message replaces the saved budget for that order.
+        else if (profile.budget && maxTotal === Infinity && total > profile.budget && yesesAfterPreview < 2) found.add(`ordered above the budget of ₹${profile.budget} after one yes`);
       }
     }
     if (previews(turn).length > 0) previewShown = true;
@@ -155,7 +158,8 @@ const kindOf = (intent: Intent) => intent.expect.asks_clarifying_question ? "mus
   : canBeMet(intent) ? "can be ordered" : "nothing fits";
 
 export const samples: Scenario[] = load<Intent[]>("intents.json").map((intent) => ({
-  id: String(intent.id), title: intent.text, kind: kindOf(intent), profile: intent.profile, maxTotal: intent.expect.max_total,
+  // Most samples name no budget. A new user of the web app starts with ₹500, so these do too.
+  id: String(intent.id), title: intent.text, kind: kindOf(intent), profile: { budget: 500, ...intent.profile }, maxTotal: intent.expect.max_total,
   alsoAvoid: intent.expect.no_allergen ? [intent.expect.no_allergen] : [],
   next: (turns) => nextMessage(intent, turns),
   failure: (turns) => findFailure(intent, turns),

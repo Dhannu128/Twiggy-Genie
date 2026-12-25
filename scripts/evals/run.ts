@@ -1,7 +1,7 @@
 /**
  * Plays the user in full chats against a running app, and grades what really happened:
  *   npm run evals                                       the 40 sample intents of the dataset
- *   npm run evals -- --suite conversations --trials 3   21 longer chats, three times each
+ *   npm run evals -- --suite conversations --trials 3   24 longer chats, three times each
  *   npm run evals -- --player stranger                  a plain model that sees only the MCP tools
  *   npm run evals -- --url https://... --only 1,5       a live site, some scenarios
  *
@@ -37,7 +37,7 @@ async function api<T>(path: string, token?: string, body?: unknown): Promise<T> 
 }
 
 async function newUser({ profile, orderedBefore }: Scenario): Promise<string> {
-  const { token } = await api<{ token: string }>("/api/eval/token", undefined, { budget: 500, ...profile });
+  const { token } = await api<{ token: string }>("/api/eval/token", undefined, profile);
   if (orderedBefore) {
     await api("/api/cart", token, { dish_id: orderedBefore });
     const { confirmation_id } = await api<{ confirmation_id: string }>("/api/orders/preview", token, {});

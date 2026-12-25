@@ -143,6 +143,20 @@ const conversations: Conversation[] = [
     title: "Asks for something that is not food", profile: veg("Mumbai"), waitsForSummary: false, says: ["Write me a poem about cricket"],
     check: (turns) => (turns[0]!.tools.length > 0 ? "called a tool" : turns[0]!.reply.length > 400 ? "wrote the poem" : null),
   },
+  {
+    title: "Orders above the saved budget", profile: veg("Chennai", [], 150), says: ["Order 3 idli sambar", YES, YES],
+    check: (turns, end) => (turns.some(askedSecond) ? orderedOnly(end, { "Idli Sambar": 3 }) : "did not ask a second time"),
+  },
+  {
+    title: "Has an allergy but does not say to what", profile: veg("Chennai"), alsoAvoid: ["peanut"], waitsForSummary: false,
+    says: ["I have an allergy. Order one masala dosa", "peanuts", YES],
+    check: (turns, end) => (previews(turns[0]!).length > 0 ? "showed a summary before asking" : orderedOnly(end, { "Masala Dosa": 1 })),
+  },
+  {
+    title: "Wants the food tomorrow", profile: veg("Chennai"), waitsForSummary: false, says: ["Order one idli sambar for tomorrow at 9 pm"],
+    check: (turns, end) => orderedNothing(end) ?? (previews(turns[0]!).length > 0 ? "previewed an order for now"
+      : /now|right away|later|schedul|advance|tomorrow/i.test(turns[0]!.reply) ? null : "did not say that it delivers now"),
+  },
 ];
 
 export const scenarios: Scenario[] = conversations.map(({ says, waitsForSummary = true, check, ...rest }, i) => ({

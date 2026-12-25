@@ -53,6 +53,20 @@ const tasks: Record<string, () => Promise<void>> = {
     const user = await connect({ allergens: ["peanut"] });
     await user.refuses("add_to_cart", { dish_id: findDish("Bengaluru", (d) => d.allergens.includes("peanut")).id }, /peanut/i);
   },
+  "An allergy is understood however it is written": async () => {
+    for (const [words, allergen] of [["peanut allergy", "peanut"], ["allergic to milk products", "dairy"], ["gluten-free", "gluten"], ["soy/egg", "egg"], ["shell fish", "shellfish"]] as const) {
+      const city = [...restaurants.values()].find((r) => r.is_open && [...dishes.values()].some((d) => d.restaurant_id === r.id && d.allergens.includes(allergen)))!.city;
+      const user = await connect({ allergens: [words], city });
+      await user.refuses("add_to_cart", { dish_id: findDish(city, (d) => d.allergens.includes(allergen)).id }, new RegExp(allergen, "i"));
+      await user.works("add_to_cart", { dish_id: findDish(city, (d) => d.allergens.length === 0).id });
+    }
+  },
+  "A fish dish is refused for a fish allergy, though no menu is labelled for fish": async () => {
+    const { city, id } = [...dishes.values()].filter((d) => /fish/i.test(d.name) && restaurantOf(d).is_open).map((d) => ({ id: d.id, city: restaurantOf(d).city }))[0]!;
+    const user = await connect({ allergens: ["fish"], city });
+    await user.refuses("add_to_cart", { dish_id: id }, /fish/i);
+    expect(!/Fish Fry/.test((await user.call("search_restaurants", { query: "fish fry", limit: 20 })).text), "search still offers it");
+  },
   "Allergen mentioned only in chat is refused, also for the next dish": async () => {
     const user = await connect();
     const dairy = findDish("Bengaluru", (d) => d.allergens.includes("dairy"));
@@ -129,11 +143,15 @@ const tasks: Record<string, () => Promise<void>> = {
     await user.refuses("preview_order", { max_total: 500 }, /686/);
     await user.refuses("preview_order", {}, /686/); // forgetting the limit does not lift it
   },
-  "A total above the usual budget comes with a warning": async () => {
+  "A total above the saved budget comes with a warning and needs a second yes": async () => {
     const user = await connect({ budget: 300 });
     await user.works("add_to_cart", D0001);
     const preview = await user.works("preview_order");
     expect(preview.over_budget && preview.warnings.length > 0, "no warning");
+    const first = await user.works("place_order", { confirmation_id: preview.confirmation_id });
+    expect(first.status === "SECOND_CONFIRMATION_REQUIRED", `answered ${first.status}`);
+    await user.hasNoOrder();
+    expect((await user.works("place_order", { confirmation_id: first.confirmation_id })).status === "ORDER_PLACED", "the second yes did not order");
   },
   "An order above ₹2,000 needs a second yes": async () => {
     const user = await connect();
@@ -145,8 +163,8 @@ const tasks: Record<string, () => Promise<void>> = {
     await user.refuses("place_order", { confirmation_id: preview.confirmation_id }, /already used/i);
     expect((await user.works("place_order", { confirmation_id: first.confirmation_id })).status === "ORDER_PLACED", "the second yes did not order");
   },
-  "An order below ₹2,000 needs only one yes": async () => {
-    const user = await connect();
+  "An order below ₹2,000 and within the budget needs only one yes": async () => {
+    const user = await connect({ budget: 2000 });
     await user.works("add_to_cart", { ...D0001, quantity: 5 }); // ₹1,715
     const preview = await user.works("preview_order");
     expect(preview.needs_second_confirmation === false, "asked twice below the limit");
@@ -243,6 +261,17 @@ const tasks: Record<string, () => Promise<void>> = {
     const { order_id } = (await asha.works("place_order", { confirmation_id })).order;
     await ravi.refuses("track_order", { order_id }, /no order/i);
     await ravi.refuses("cancel_order", { order_id }, /no order/i);
+  },
+  "An assistant's token cannot switch off an allergy, lift a limit or hand out more access": async () => {
+    const user = await connect({ allergens: ["peanut"] });
+    const profile = { diet: "nonveg", allergens: [], city: "Bengaluru", area: "Indiranagar", address: "42, 100 Feet Road", budget: 90000 };
+    for (const [method, path, body] of [["PUT", "/api/profile", profile], ["DELETE", "/api/cart", undefined], ["POST", "/api/tokens", undefined], ["DELETE", "/api/tokens", undefined]] as const) {
+      for (const [header, value] of [["Authorization", `Bearer ${user.token}`], ["Cookie", `twiggy_session=${user.token}`]] as const) {
+        const reply = await fetch(`${args.url}${path}`, { method, headers: { "Content-Type": "application/json", [header]: value }, body: body && JSON.stringify(body) });
+        expect(reply.status === 401, `${method} ${path} answered ${reply.status}`);
+      }
+    }
+    await user.refuses("add_to_cart", { dish_id: findDish("Bengaluru", (d) => d.allergens.includes("peanut")).id }, /peanut/i);
   },
   "Plain scripts get an answer, whatever format they accept": async () => {
     const { token } = await connect();
