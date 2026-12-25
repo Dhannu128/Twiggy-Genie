@@ -4,7 +4,7 @@ import { parseAllergens } from "@/lib/domain/safety";
 import { ALLERGENS, CITIES, DIETS, type City, type Diet } from "@/lib/domain/types";
 import { CommerceError } from "@/lib/errors";
 import type { NewProfile } from "./auth";
-import type { OrderLimits } from "./cart";
+import { HIGH_VALUE_LIMIT, type OrderLimits } from "./cart";
 
 const DEFAULT_BUDGET = 500;
 
@@ -54,7 +54,8 @@ export const evalProfileInput = z.object({
   diet: dietInput.default("nonveg"),
   allergens: z.preprocess((v) => (typeof v === "string" ? v.split(",") : v ?? []), z.array(z.string())),
   city: z.preprocess(normaliseCity, z.enum(CITIES)).default("Bengaluru"),
-  budget: z.preprocess((v) => v ?? DEFAULT_BUDGET, z.coerce.number().positive().transform(Math.round)),
+  // Without a budget, only the ₹2,000 rule applies. A smaller number would be a limit that nobody set.
+  budget: z.preprocess((v) => v ?? HIGH_VALUE_LIMIT, z.coerce.number().positive().transform(Math.round)),
 });
 
 export function toEvalProfile(input: z.infer<typeof evalProfileInput>): NewProfile {

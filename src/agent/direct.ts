@@ -17,10 +17,11 @@ export function waitingId(history: UIMessage[]): string | null {
 }
 
 const SENTENCES = {
-  english: { summary: "Here is your order. Shall I place it?", placed: "Your order is placed. You can follow it here.", again: (total: string) => `Nothing is ordered yet. This one is ${total}, which is above ₹2,000. Shall I really place it?` },
-  hinglish: { summary: "Yeh raha aapka order. Kar doon?", placed: "Aapka order ho gaya hai. Yahan dekh sakte hain ki kahan tak pahuncha.", again: (total: string) => `Abhi order nahi hua hai. Total ${total} hai, yaani ₹2,000 se zyada. Pakka kar doon?` },
-  hindi: { summary: "यह रहा आपका ऑर्डर। कर दूँ?", placed: "आपका ऑर्डर हो गया है। यहाँ देख सकते हैं कि वह कहाँ तक पहुँचा।", again: (total: string) => `अभी ऑर्डर नहीं हुआ है। कुल ${total} है, यानी ₹2,000 से ज़्यादा। पक्का कर दूँ?` },
+  english: { summary: "Here is your order. Shall I place it?", placed: "Your order is placed. You can follow it here.", again: (total: string, above: string) => `Nothing is ordered yet. This one is ${total}, which is above ${above}. Shall I really place it?` },
+  hinglish: { summary: "Yeh raha aapka order. Kar doon?", placed: "Aapka order ho gaya hai. Yahan dekh sakte hain ki kahan tak pahuncha.", again: (total: string, above: string) => `Abhi order nahi hua hai. Total ${total} hai, yaani ${above} se zyada. Pakka kar doon?` },
+  hindi: { summary: "यह रहा आपका ऑर्डर। कर दूँ?", placed: "आपका ऑर्डर हो गया है। यहाँ देख सकते हैं कि वह कहाँ तक पहुँचा।", again: (total: string, above: string) => `अभी ऑर्डर नहीं हुआ है। कुल ${total} है, यानी ${above} से ज़्यादा। पक्का कर दूँ?` },
 };
+const rupees = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
 const languageOf = (text: string) => /\p{Script=Devanagari}/u.test(text) ? "hindi"
   : /\b(haa?n?(ji)?|ji|kar|kardo|karo|do|bhejo?|mangwa\w*|bilkul|zaroor|pakka|chalega|theek|thik|sahi)\b(?! it)/i.test(text) ? "hinglish" : "english";
 
@@ -29,9 +30,9 @@ function sentence(output: any, said: string): string {
     try { return JSON.parse(output.content[0].text).error.message; } catch { return "That did not work, and nothing was ordered. Try again in a moment."; }
   }
   const words = SENTENCES[languageOf(said)];
-  const { status, total } = output.structuredContent;
+  const { status, total, second_confirmation_above: above } = output.structuredContent;
   if (status === "ORDER_PLACED") return words.placed;
-  return status === "SECOND_CONFIRMATION_REQUIRED" ? words.again(`₹${total.toLocaleString("en-IN")}`) : words.summary;
+  return status === "SECOND_CONFIRMATION_REQUIRED" ? words.again(rupees(total), rupees(above)) : words.summary;
 }
 
 /** One tool call and a fixed sentence. The tools are the guarded ones, so every check and refusal is the same as for the model. */

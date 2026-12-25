@@ -27,7 +27,7 @@ const body = z.object({
 
 export const POST = route(async (request) => {
   const user = await requireUser(request);
-  const token = (await readSessionToken()) ?? request.headers.get("authorization")!.slice(7);
+  const token = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1] ?? (await readSessionToken())!;
   const { messages, pressed } = await readBody(request, body);
   const everything = messages as unknown as UIMessage[];
   const history = everything.slice(-MAX_HISTORY);
@@ -40,7 +40,9 @@ export const POST = route(async (request) => {
   // A cut can leave the history starting with a reply. Models expect the user first.
   while (history[0]!.role !== "user") history.shift();
 
-  const said = { token, lastUserMessage, limit: statedLimit(everything), stated: statedRules(everything) };
+  const stated = statedRules(everything);
+  // Somebody whose profile already names an allergy means that one.
+  const said = { token, lastUserMessage, limit: statedLimit(everything), stated: { ...stated, unnamedAllergy: stated.unnamedAllergy && user.profile.allergens.length === 0 } };
   const step = pressed ?? (isClearYes(lastUserMessage) && waitingId(history) ? "place" : null);
   if (step) {
     await claimChatTurn(user.id);

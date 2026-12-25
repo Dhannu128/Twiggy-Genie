@@ -395,6 +395,40 @@ describe("confirmation", () => {
     expect((await call("place_order", { confirmation_id: data.confirmation_id })).code).toBe("CONFIRMATION_EXPIRED");
   });
 
+  it("asks again above the saved budget, unless the user named a higher limit", async () => {
+    const { call } = await connect({ city: "Bengaluru", budget: 300 });
+    await call("add_to_cart", { dish_id: "D0001" });
+    const { data: preview } = await call("preview_order");
+    expect(preview).toMatchObject({ total: 343, needs_second_confirmation: true, second_confirmation_above: 300 });
+    const first = await call("place_order", { confirmation_id: preview.confirmation_id });
+    expect(first.data).toMatchObject({ status: "SECOND_CONFIRMATION_REQUIRED", second_confirmation_above: 300 });
+    expect((await call("track_order")).code).toBe("NOT_FOUND");
+    expect((await call("place_order", { confirmation_id: first.data.confirmation_id })).data.status).toBe("ORDER_PLACED");
+
+    await call("add_to_cart", { dish_id: "D0001" });
+    const named = (await call("preview_order", { max_total: 400 })).data;
+    expect(named.needs_second_confirmation).toBe(false);
+    expect((await call("place_order", { confirmation_id: named.confirmation_id })).data.status).toBe("ORDER_PLACED");
+  });
+
+  it("asks once below ₹2,000 when no budget was given", async () => {
+    const { call } = await connect({ city: "Bengaluru" });
+    await call("add_to_cart", { dish_id: "D0001", quantity: 5 });
+    expect((await call("preview_order")).data).toMatchObject({ total: 1715, over_budget: false, needs_second_confirmation: false });
+  });
+
+  it("blocks the dish however the allergy is written", async () => {
+    const peanut = await anyDish("Bengaluru", (d, r) => r.isOpen && d.allergens.includes("peanut"));
+    for (const words of ["peanut allergy", "allergic to peanuts", "peanuts/dairy"]) {
+      const { call } = await connect({ city: "Bengaluru", allergens: [words] });
+      expect((await call("add_to_cart", { dish_id: peanut.dishes.id })).code, words).toBe("ALLERGEN_CONFLICT");
+    }
+    const { call } = await connect({ city: "Bengaluru" });
+    const { restaurants: found } = (await call("search_restaurants", { query: "jain gluten free", limit: 20 })).data;
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.flatMap((r: any) => r.dishes).every((d: any) => d.jain_friendly && !d.allergens.includes("gluten"))).toBe(true);
+  });
+
   it("asks again above ₹2,000", async () => {
     const { call } = await connect({ city: "Bengaluru" });
     await call("add_to_cart", { dish_id: "D0001", quantity: 10 });

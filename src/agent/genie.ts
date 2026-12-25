@@ -1,6 +1,7 @@
 import { createMCPClient } from "@ai-sdk/mcp";
 import { isStepCount, streamText, type ModelMessage, type StepResult, type ToolSet, type UIMessage } from "ai";
 import type { CurrentUser } from "@/lib/services/auth";
+import { NO_LIMIT, stricterDiet } from "@/lib/services/cart";
 import { getFavourites } from "@/lib/services/favourites";
 import { dietInput } from "@/lib/services/profile-input";
 import { getWeather } from "@/lib/services/weather";
@@ -9,12 +10,10 @@ import { isClearYes } from "./affirmation";
 import { answerDirectly, type Direct } from "./direct";
 import type { Model } from "./model";
 import { buildPrompt } from "./prompt";
-import type { StatedRules } from "./stated-rules";
-import { stricterDiet } from "@/lib/services/cart";
+import { NO_RULES, type StatedRules } from "./stated-rules";
 
 /** Seven rounds of tools are more than any order in the evals needed. The last step is for the answer. */
 const MAX_STEPS = 8;
-const NO_LIMIT = 1_000_000;
 /** A stalled model must not keep the user waiting. The host would cut the request after 60 seconds anyway. */
 const TIME_LIMITS = { totalMs: 50_000, chunkMs: 15_000 };
 
@@ -61,6 +60,7 @@ export function guardTools(tools: ToolSet, lastUserMessage: string, limit: numbe
       },
     };
   };
+  const unnamed = stated.unnamedAllergy ? "Which food is the allergy to? Nothing can be ordered until that is clear." : null;
   const withRules = (input: any) => ({
     ...input,
     ...(stated.allergens.length > 0 ? { avoid_allergens: [...new Set([...(input.avoid_allergens ?? []), ...stated.allergens])] } : {}),
@@ -70,9 +70,10 @@ export function guardTools(tools: ToolSet, lastUserMessage: string, limit: numbe
     ...tools,
     ...Object.fromEntries(["search_restaurants", "get_menu", "add_to_cart"].map((name) => [name, wrap(name, undefined, withRules)])),
     // The chat knows the newest limit. Without one, an older limit on the cart has been lifted.
-    preview_order: wrap("preview_order", undefined, (input) =>
+    preview_order: wrap("preview_order", () => unnamed, (input) =>
       ({ ...withRules(input), max_total: Math.min(limit ?? NO_LIMIT, input.max_total ?? NO_LIMIT) })),
     place_order: wrap("place_order", ({ confirmation_id }) => {
+      if (unnamed) return unnamed;
       if (issuedThisTurn.has(confirmation_id)) return "The user has not seen this summary yet. Show it, ask for a yes and stop.";
       if (!isClearYes(lastUserMessage)) return "The latest message is not a clear yes. Show the summary again and ask for one.";
       return null;
@@ -101,7 +102,7 @@ interface Said { token: string; lastUserMessage: string; limit: number | null; s
 async function guardedTools({ token, lastUserMessage, limit, stated }: Said) {
   const client = await connect(token);
   try {
-    return { client, tools: guardTools(await client.tools() as ToolSet, lastUserMessage, limit, stated ?? { allergens: [], diet: null }) };
+    return { client, tools: guardTools(await client.tools() as ToolSet, lastUserMessage, limit, stated ?? NO_RULES) };
   } catch (error) {
     await client.close();
     throw error;

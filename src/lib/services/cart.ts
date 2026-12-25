@@ -8,6 +8,10 @@ import { CommerceError } from "@/lib/errors";
 import { rulesFor } from "./catalogue";
 
 export const MAX_QUANTITY = 50;
+/** Orders above this amount need a second, separate yes, whatever the user's own budget is. */
+export const HIGH_VALUE_LIMIT = 2000;
+/** What an assistant passes as max_total when the user has not named a limit, or has lifted one. */
+export const NO_LIMIT = 1_000_000;
 
 export interface CartState {
   restaurant: Restaurant | null;
@@ -106,6 +110,17 @@ export function cartTotals(cart: CartState, profile: Profile) {
   const prep = Math.max(0, ...cart.lines.map((l) => l.dish.prepMinutes));
   const travel = cart.restaurant ? travelMinutes(cart.restaurant, profile) : 0;
   return { total, prep, travel };
+}
+
+/**
+ * The amount that makes an order unusual enough for a second yes, or null when one is enough. A budget the user saved
+ * counts, unless they named a higher limit for this order: then they have already thought about the money.
+ */
+export function secondYesAbove(cart: CartState, profile: Profile): number | null {
+  const { total } = cartTotals(cart, profile);
+  const named = cart.maxTotal !== null && cart.maxTotal < NO_LIMIT;
+  if (total > profile.budget && !named) return Math.min(profile.budget, HIGH_VALUE_LIMIT);
+  return total > HIGH_VALUE_LIMIT ? HIGH_VALUE_LIMIT : null;
 }
 
 export function presentCart(cart: CartState, profile: Profile) {

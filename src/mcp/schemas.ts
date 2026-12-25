@@ -117,6 +117,7 @@ export const outputs = {
   view_cart: cart,
   preview_order: cart.extend({
     delivery_address: z.string(), needs_second_confirmation: z.boolean(),
+    second_confirmation_above: z.number().nullable().describe("The amount that makes a second yes necessary: ₹2,000 or the user's own budget"),
     confirmation_id: z.string(), expires_at: z.string(), next_step: z.string(),
   }),
   place_order: z.object({
@@ -124,6 +125,7 @@ export const outputs = {
     order: order.optional(),
     message: z.string().optional(),
     total: z.number().optional(),
+    second_confirmation_above: z.number().optional().describe("The amount this order is above"),
     confirmation_id: z.string().optional().describe("Present only when a second yes is needed"),
     expires_at: z.string().optional(),
   }),

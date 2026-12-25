@@ -4,12 +4,12 @@ import { getDb, type Tx } from "@/db";
 import { confirmations, orderItems, orders, restaurants, type Order, type OrderItem, type Profile } from "@/db/schema";
 import { canCancel, currentStatus, secondsToDelivery, timeline } from "@/lib/domain/order-status";
 import { CommerceError } from "@/lib/errors";
-import { assertOrderable, cartTotals, clearCart, lockCart, presentCart, readCart, rememberLimits, type CartState, type OrderLimits } from "./cart";
+import {
+  assertOrderable, cartTotals, clearCart, lockCart, presentCart, readCart, rememberLimits, secondYesAbove, type CartState, type OrderLimits,
+} from "./cart";
 import { closeGroup } from "./group";
 
 export const CONFIRMATION_MINUTES = 10;
-/** Orders above this amount need a second, separate yes. */
-export const HIGH_VALUE_LIMIT = 2000;
 
 /**
  * Any change to dishes, quantities, prices, limits or address gives a different fingerprint. The version makes it
@@ -47,14 +47,14 @@ export async function previewOrder(userId: string, profile: Profile, limits: Ord
       throw new CommerceError("OVER_MAX_TOTAL",
         `The total is ₹${summary.total}, above the ₹${cart.maxTotal} limit the user gave. Ask the user. If they agree to pay more, pass the new amount as max_total.`);
     }
-    const highValue = summary.total > HIGH_VALUE_LIMIT;
+    const above = secondYesAbove(cart, profile);
     return {
       ...summary,
-      warnings: highValue
-        ? [...summary.warnings, `Orders above ₹${HIGH_VALUE_LIMIT} need a second confirmation from the user.`]
-        : summary.warnings,
+      warnings: above === null ? summary.warnings
+        : [...summary.warnings, `This order is above ₹${above}, so it needs a second confirmation from the user.`],
       delivery_address: profile.address,
-      needs_second_confirmation: highValue,
+      needs_second_confirmation: above !== null,
+      second_confirmation_above: above,
       ...(await issueConfirmation(tx, userId, cart, profile, 1)),
       next_step: "Show this summary to the user and wait. Call place_order only after they reply yes.",
     };
@@ -91,12 +91,14 @@ export async function placeOrder(userId: string, profile: Profile, confirmationI
     assertOrderable(cart, profile);
 
     const now = new Date();
-    if (confirmation.total > HIGH_VALUE_LIMIT && confirmation.step === 1) {
+    const above = secondYesAbove(cart, profile);
+    if (above !== null && confirmation.step === 1) {
       await tx.update(confirmations).set({ usedAt: now }).where(eq(confirmations.id, confirmation.id));
       return {
         status: "SECOND_CONFIRMATION_REQUIRED" as const,
-        message: `Nothing is ordered yet. The total is ₹${confirmation.total}, above ₹${HIGH_VALUE_LIMIT}. Ask the user once more, and call place_order with the new confirmation id only if they say yes again.`,
+        message: `Nothing is ordered yet. The total is ₹${confirmation.total}, above ${above === profile.budget ? "the user's usual budget of " : ""}₹${above}. Ask the user once more, and call place_order with the new confirmation id only if they say yes again.`,
         total: confirmation.total,
+        second_confirmation_above: above,
         ...(await issueConfirmation(tx, userId, cart, profile, 2)),
       };
     }

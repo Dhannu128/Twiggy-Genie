@@ -116,7 +116,7 @@ function Summary({ preview, cart, limits, onSay, active }: { preview: Preview; c
       <p>That is all you pay. There is no delivery or service fee.</p>
       <p>{active ? `Arrives by about ${clock(preview.eta_minutes!)}` : `About ${preview.eta_minutes} minutes`}, at {preview.delivery_address}</p>
       <Safe>Checked on the menu: {limits}</Safe>
-      {preview.needs_second_confirmation && <p className="caution">This is above ₹2,000, so Genie will ask you once more before ordering.</p>}
+      {preview.needs_second_confirmation && <p className="caution">This is above {rupees(preview.second_confirmation_above!)}, so Genie will ask you once more before ordering.</p>}
       {active && (sameOrder(preview, cart) ? <Yes total={preview.total} onSay={onSay} /> : (
         <><p className="caution">Your thali has changed since this summary.</p><p className="actions"><button className="primary" onClick={() => onSay("Show me the order summary", "review")}>Review order</button></p></>
       ))}
