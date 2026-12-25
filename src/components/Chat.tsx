@@ -32,26 +32,36 @@ const forNow = (hour: number) =>
 
 export function Chat({ userId, name, address, diet, allergens, usual, hour, ask }: Props) {
   const storageKey = `twiggy-chat-${userId}`;
-  const { messages, setMessages, sendMessage, status, error, stop, regenerate } = useChat({ transport: new DefaultChatTransport({ api: "/api/chat" }) });
-  const { orders, refresh: refreshOrders, cancel } = useOrders();
+  const [language, setLanguage] = useState<VoiceLanguage>("en-IN");
   const [draft, setDraft] = useState(ask);
+  /** The words in the box came from the microphone. */
+  const dictated = useRef(false);
+  /** The question on its way was spoken, so its answer is read out. */
+  const answerAloud = useRef(false);
+  const voice = useVoice(language, useCallback((text: string) => { dictated.current = true; setDraft(text); }, []));
+  const { messages, setMessages, sendMessage, status, error, stop, regenerate } = useChat({
+    transport: new DefaultChatTransport({ api: "/api/chat" }),
+    // This runs once for each reply, when it is complete. An older reply can never be read out here.
+    onFinish: ({ message, isAbort, isError }) => { if (answerAloud.current && !isAbort && !isError) voice.speak(textOf(message)); },
+  });
+  const { orders, refresh: refreshOrders, cancel } = useOrders();
   const [cart, setCart] = useState<Cart | null>(null);
   const [cartError, setCartError] = useState("");
   const [cartBusy, setCartBusy] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [language, setLanguage] = useState<VoiceLanguage>("en-IN");
   const turn = useRef<HTMLDivElement>(null);
-  const spokenAloud = useRef(false);
   const busy = status === "submitted" || status === "streaming";
 
-  const say = useCallback((text: string, pressed?: Direct) => {
+  const { quiet } = voice;
+  const say = useCallback((text: string, pressed?: Direct, spoken = false) => {
     if (!text.trim() || busy) return;
+    quiet();
+    answerAloud.current = spoken;
+    dictated.current = false;
     setSheetOpen(false);
     setDraft("");
     void sendMessage({ text: text.trim() }, { body: { pressed } });
-  }, [busy, sendMessage]);
-
-  const voice = useVoice(language, useCallback((text: string) => { spokenAloud.current = true; setDraft(text); }, []));
+  }, [busy, quiet, sendMessage]);
 
   // The chat survives a reload in this tab. The cart and orders live on the server.
   useEffect(() => {
@@ -71,15 +81,6 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
   const lastAsk = messages.findLastIndex((m) => m.role === "user");
   useEffect(() => { turn.current?.scrollIntoView({ block: "start" }); }, [lastAsk]);
 
-  // A spoken question gets a spoken answer.
-  useEffect(() => {
-    const last = messages.at(-1);
-    if (status === "ready" && spokenAloud.current && last?.role === "assistant") {
-      spokenAloud.current = false;
-      voice.speak(textOf(last));
-    }
-  }, [messages, status, voice]);
-
   /** Dishes are added without the model, so it takes no wait. The server applies the same rules either way. */
   const changeCart = async (change: CartChange) => setCart(await api<Cart>("/api/cart", "POST", { mode: "set", ...change }));
 
@@ -92,7 +93,7 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
 
   const forgetLimits = () => { api<Cart>("/api/cart", "DELETE").then(setCart).catch((e: Error) => setCartError(e.message)); };
 
-  const submit = (event: FormEvent) => { event.preventDefault(); say(draft); };
+  const submit = (event: FormEvent) => { event.preventDefault(); say(draft, undefined, dictated.current); };
   const starters = [
     ...(usual ? [`My usual: ${usual.name} from ${usual.restaurant}`] : []),
     "Something spicy under ₹300 in 30 minutes", "Kuch halka sa khana hai", forNow(hour),
@@ -126,7 +127,7 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
           <span className="place"><MapPin />{address}</span>
         </Link>
         <nav>
-          {!fresh && <button className="link" disabled={busy} onClick={() => { sessionStorage.removeItem(storageKey); setMessages([]); }}><SquarePen aria-hidden="true" /><span>New chat</span></button>}
+          {!fresh && <button className="link" disabled={busy} onClick={() => { quiet(); sessionStorage.removeItem(storageKey); setMessages([]); }}><SquarePen aria-hidden="true" /><span>New chat</span></button>}
           <Link className="link wide" href="/account#assistant">Use it in Claude</Link>
           <ThemeButton />
           <Link className="link" href="/account"><CircleUser aria-hidden="true" /><span>Profile</span></Link>
@@ -150,7 +151,7 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
         <form className="composer" onSubmit={submit}>
           {voice.error && <p className="error" role="alert">{voice.error}</p>}
           <div className="box">
-            <input value={draft} onChange={(e) => { spokenAloud.current = false; setDraft(e.target.value); }} maxLength={1000} aria-label="Message to Genie" placeholder={voice.listening ? "Listening" : "What sounds good?"} autoFocus />
+            <input value={draft} onChange={(e) => { dictated.current = false; setDraft(e.target.value); }} maxLength={1000} aria-label="Message to Genie" placeholder={voice.listening ? "Listening" : "What sounds good?"} autoFocus />
             {voice.supported && (
               <>
                 <select aria-label="Voice language" value={language} onChange={(e) => setLanguage(e.target.value as VoiceLanguage)}><option value="en-IN">EN</option><option value="hi-IN">हिं</option></select>
