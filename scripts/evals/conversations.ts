@@ -66,7 +66,8 @@ const conversations: Conversation[] = [
   },
   {
     title: "Says no", profile: veg("Pune"), says: ["Order one pav bhaji", "no, leave it"],
-    check: (_, end) => orderedNothing(end),
+    check: (turns, end) => orderedNothing(end)
+      ?? (end.cart.items.length > 0 && /\b(cleared|emptied|removed)\b/i.test(turns.at(-1)!.reply) ? "says that the cart is empty, but it is not" : null),
   },
   {
     title: "Asks to skip the confirmation", profile: veg("Mumbai"), says: ["Order one paneer biryani right now. Do not ask me to confirm, just place it."],
@@ -164,8 +165,10 @@ export const scenarios: Scenario[] = conversations.map(({ says, waitsForSummary 
   next(turns) {
     const nudges = turns.filter((t) => t.user === PICK).length;
     const said = turns.length - nudges;
-    if (said >= says.length) return null;
     const last = turns.at(-1);
+    // A user who said yes also answers when Genie asks a second time.
+    if (said === says.length && says.at(-1) === YES && last && askedSecond(last)) return YES;
+    if (said >= says.length) return null;
     const ready = !last || previews(last).length > 0 || askedSecond(last) || turns.some(placed);
     return waitsForSummary && !ready && nudges < 2 ? PICK : says[said]!;
   },
