@@ -9,6 +9,7 @@ import { STAGES, stageOf } from "./OrderTracker";
 import { DIET_LABEL } from "./ProfileFields";
 import { Stepper } from "./Stepper";
 import { Thali } from "./Thali";
+import { useKeepFocus } from "./useKeepFocus";
 import { VegMark } from "./VegMark";
 
 interface Props {
@@ -22,13 +23,18 @@ interface Props {
 
 /** One plate for the whole journey: empty, then filling up, then on its way. */
 export function OrderPanel(props: Props) {
+  const keep = useKeepFocus<HTMLDivElement>(props.busy);
+  return <div className="order" {...keep}><Plate {...props} /></div>;
+}
+
+function Plate(props: Props) {
   const { cart, order } = props;
   if (cart && cart.items.length > 0) return <Filling {...props} cart={cart} />;
   if (order && order.status !== "CANCELLED") return <Coming order={order} onOrderAgain={props.onOrderAgain} busy={props.busy} />;
   return (
     <div className="panel">
       <Thali dishes={[]} />
-      <h2>{cart ? "Your thali is empty" : "Loading your thali"}</h2>
+      <h2 tabIndex={-1}>{cart ? "Your thali is empty" : "Loading your thali"}</h2>
       <p className="hint">Dishes land here as you add them. Nothing is ordered until you say yes.</p>
       {cart && <ThisOrderOnly cart={cart} onForget={props.onForgetLimits} />}
       {props.error && <p className="error" role="alert">{props.error}</p>}
@@ -49,7 +55,7 @@ function Filling({ cart, order, address, busy, error, awaitingYes, statedLimit, 
     <div className="panel">
       {order && order.status !== "DELIVERED" && order.status !== "CANCELLED" && <p className="also">Your {order.restaurant.name} order: {STAGES[stageOf(order)]![1].toLowerCase()}</p>}
       <Thali dishes={cart.items} />
-      <h2>{cart.restaurant!.name}</h2>
+      <h2 tabIndex={-1}>{cart.restaurant!.name}</h2>
       <ul className="lines">
         {cart.items.map((item) => (
           <li key={item.dish_id}>

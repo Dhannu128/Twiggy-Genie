@@ -107,10 +107,13 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .served { animation: land 0.32s ease-out; }
 @keyframes land { from { transform: scale(1.3); opacity: 0; } }
 
+.order { display: contents; }
+.order h2:focus, .turn:focus { outline: none; }
 .shell { height: 100dvh; display: grid; grid-template: auto 1fr / 1fr clamp(22rem, 31vw, 34rem); }
 .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.5rem 2rem; min-height: 64px; padding: 0 clamp(1rem, 2.5vw, 2.5rem); }
 .bar nav { display: flex; gap: 1.5rem; margin-left: auto; white-space: nowrap; }
 .bar .link svg { display: none; }
+.bar .theme { min-width: 44px; justify-content: center; }
 .bar .theme svg { display: block; }
 .bar .link { color: var(--ink); text-decoration: none; }
 .bar .link:hover { text-decoration: underline; }
@@ -328,6 +331,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   .scene p { padding: 0.6rem 0.9rem; }
   .shell { grid-template: auto 1fr auto / minmax(0, 1fr); }
   .bar nav { gap: 1.1rem; }
+  .account .bar { flex-wrap: wrap; }
   .account .brand { font-size: 1rem; }
   /* One row: the mark, what Genie knows, and two icons whose names screen readers still say. */
   .shell .bar { min-height: 56px; gap: 0.9rem; }
@@ -364,7 +368,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   .only { margin-left: 0; gap: 0.35rem; justify-content: space-between; }
   .only button { padding-inline: 0.6rem; font-size: 0.88rem; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4.6rem 0.7rem; padding-top: 3.8rem; }
-  .cards li, .cards li:first-child { padding: 0.9rem 0.8rem; }
+  .cards li, .cards li:first-child { padding: 0.9rem 0.8rem; align-items: stretch; }
   .cards .buy { display: grid; grid-template-columns: 1fr; gap: 0.5rem; }
   .cards .facts { gap: 0 0.6rem; }
   .cards .facts > span:nth-last-child(n + 2) { min-width: 0; }
@@ -372,9 +376,9 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   .cards .buy .add, .cards .buy .stepper { width: 100%; }
   .genie .asks, .ideas .asks { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * clamp(1rem, 3vw, 2.5rem)); padding-inline: clamp(1rem, 3vw, 2.5rem); scrollbar-width: none; }
   .genie .asks button, .ideas .asks button { white-space: nowrap; }
-  .dishes li { grid-template-columns: 4.4rem minmax(0, 1fr); gap: 0 0.9rem; align-items: start; }
+  .dishes:not(.cards) li { grid-template-columns: 4.4rem minmax(0, 1fr); gap: 0 0.9rem; align-items: start; }
   .dishes .dish { width: 4.4rem; }
-  .cards .dish { width: 8.6rem; margin-top: -3.8rem; }
+  .cards .dish { width: min(8.6rem, 100% + 1rem); margin: -3.8rem -0.5rem 0; align-self: center; }
   .cards em { top: 3.9rem; }
   .buy { grid-column: 2; justify-content: space-between; }
   .cards .buy { justify-content: stretch; }

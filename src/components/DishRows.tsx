@@ -1,10 +1,11 @@
 "use client";
 import { Flame, Star } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { VegType } from "@/lib/domain/types";
 import { rupees, type Cart } from "./api";
 import { DishPhoto } from "./DishPhoto";
 import { Stepper } from "./Stepper";
+import { useKeepFocus } from "./useKeepFocus";
 import { VegMark } from "./VegMark";
 
 export interface DishRow {
@@ -40,20 +41,25 @@ function Spice({ level }: { level: number }) {
 function Row({ dish, tag, quantity, busy, cart, onChange }: { dish: DishRow; tag?: string; quantity: number; busy: boolean; cart: Cart | null; onChange: OnChange }) {
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState("");
-  const [problem, setProblem] = useState<Error | null>(null);
+  const [refused, setRefused] = useState<{ error: Error; cartFrom?: string } | null>(null);
+  /** A refusal is about the thali of that moment, so it goes away when the thali is emptied or restarted. */
+  const problem = refused && refused.cartFrom === cart?.restaurant?.id ? refused.error : null;
+  const row = useKeepFocus<HTMLLIElement>(busy || saving);
+  // The reason stands under the dish, which on a phone can be below the edge of the screen.
+  useEffect(() => { if (problem) row.ref.current?.querySelector("[role=alert]")?.scrollIntoView({ block: "nearest" }); }, [problem, row.ref]);
   const contains = dish.allergens.map((a) => a.replace("_", " ")).join(", ");
 
   async function change(next: number, startAgain = false) {
     setSaving(true);
-    setProblem(null);
+    setRefused(null);
     setNote("");
     try { setNote((await onChange({ dish_id: dish.id, quantity: next, start_new_cart: startAgain })) ?? ""); }
-    catch (e) { setProblem(e as Error); }
+    catch (e) { setRefused({ error: e as Error, cartFrom: cart?.restaurant?.id }); }
     setSaving(false);
   }
 
   return (
-    <li>
+    <li {...row}>
       <DishPhoto name={dish.name} />
       <div className="about">
         <h3><VegMark type={dish.veg_type} /><span>{dish.name}</span>{tag && <em>{tag}</em>}</h3>
@@ -71,8 +77,8 @@ function Row({ dish, tag, quantity, busy, cart, onChange }: { dish: DishRow; tag
           : <button className="add" aria-label={`Add ${dish.name}`} disabled={busy || saving} onClick={() => change(1)}>Add</button>}
       </div>
       {note && <p className="saved" role="status">{note}</p>}
-      {problem && (problem.cause === "DIFFERENT_RESTAURANT" && cart?.restaurant
-        ? <p className="caution" role="alert">Your thali holds dishes from {cart.restaurant.name}, and one order comes from one restaurant. <button className="link" onClick={() => change(1, true)}>Clear it and add this</button></p>
+      {problem && (problem.cause === "DIFFERENT_RESTAURANT"
+        ? <p className="caution" role="alert">Your thali holds dishes from {cart?.restaurant?.name ?? "another restaurant"}, and one order comes from one restaurant. <button className="link" onClick={() => change(1, true)}>Clear it and add this</button></p>
         : <p className="error" role="alert">{problem.message}</p>)}
     </li>
   );

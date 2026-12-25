@@ -42,12 +42,18 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
   const { messages, setMessages, sendMessage, status, error, stop, regenerate } = useChat({
     transport: new DefaultChatTransport({ api: "/api/chat" }),
     // This runs once for each reply, when it is complete. An older reply can never be read out here.
-    onFinish: ({ message, isAbort, isError }) => { if (answerAloud.current && !isAbort && !isError) voice.speak(textOf(message)); },
+    onFinish: ({ message, isAbort, isError }) => {
+      if (isAbort || isError) return;
+      setNews(textOf(message).replace(/[*_#`]/g, ""));
+      if (answerAloud.current) voice.speak(textOf(message));
+    },
   });
   const { orders, refresh: refreshOrders, cancel } = useOrders();
   const [cart, setCart] = useState<Cart | null>(null);
   const [cartError, setCartError] = useState("");
   const [cartBusy, setCartBusy] = useState(false);
+  /** Read by screen readers only: a finished reply, or what is on the thali after a tap. */
+  const [news, setNews] = useState("");
   const [sheetOpen, setSheetOpen] = useState(false);
   const turn = useRef<HTMLDivElement>(null);
   const busy = status === "submitted" || status === "streaming";
@@ -80,9 +86,15 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
   // Each question moves to the top once and stays there, so the reply can be read from its start while it streams.
   const lastAsk = messages.findLastIndex((m) => m.role === "user");
   useEffect(() => { turn.current?.scrollIntoView({ block: "start" }); }, [lastAsk]);
+  // A pressed button such as "Place order" is gone once Genie answers. The keyboard then goes on from the answer.
+  useEffect(() => { if (document.activeElement === document.body) turn.current?.focus({ preventScroll: true }); }, [lastAsk, busy]);
 
   /** Dishes are added without the model, so it takes no wait. The server applies the same rules either way. */
-  const changeCart = async (change: CartChange) => setCart(await api<Cart>("/api/cart", "POST", { mode: "set", ...change }));
+  const changeCart = async (change: CartChange) => {
+    const changed = await api<Cart>("/api/cart", "POST", { mode: "set", ...change });
+    setCart(changed);
+    setNews(changed.items.length > 0 ? `On your thali: ${changed.items.map((i) => `${i.quantity} ${i.name}`).join(", ")}. Total ${rupees(changed.total)}.` : "Your thali is empty.");
+  };
 
   async function setQuantity(dish_id: string, quantity: number) {
     setCartBusy(true);
@@ -118,6 +130,7 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
 
   return (
     <div className="shell">
+      <p className="unseen" role="status">{news}</p>
       <header className="bar">
         <Brand />
         <Link className="knows" href="/account">
@@ -142,7 +155,7 @@ export function Chat({ userId, name, address, diet, allergens, usual, hour, ask 
         ) : <div className="feed">
           <h1 className="unseen">Your chat with Genie</h1>
           {messages.slice(0, Math.max(0, lastAsk)).map(show)}
-            <div className="turn" ref={turn}>
+            <div className="turn" ref={turn} tabIndex={-1}>
               {messages.slice(Math.max(0, lastAsk)).map((m, i) => show(m, i + Math.max(0, lastAsk)))}
               {status === "submitted" && <p className="working" role="status">Genie is thinking</p>}
               {error && <p className="error" role="alert">{readable(error)} <button className="link" onClick={() => regenerate()}>Try again</button></p>}
