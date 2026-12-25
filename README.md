@@ -146,7 +146,7 @@ The last four take `--url` to test a live site. The evals play the user over HTT
 | G1 Streaming and tool trace | Done. Dishes can also be added by a tap, without waiting for Genie |
 | G2 Preference memory | Done: the profile and most-ordered dishes reach Genie. Limits said in the chat stay with the order |
 | G3 Live tracking in the chat | Done, over server-sent events |
-| Bonus: voice in and out | Built, not yet tested with a microphone. Heard words go into the message box, so a misheard "yes" cannot order |
+| Bonus: voice in and out | Works, tried on an Android phone in Hindi. A spoken question gets a spoken answer. Heard words go into the message box, so a misheard "yes" cannot order |
 | Bonus: Hinglish | Done, tested with Gemini from search to tracking |
 | Bonus: suggestions by time and weather | Done: the home screen picks dishes by the hour and the live weather, and Genie knows both |
 | Bonus: group orders | Done: share a link from the cart and friends add dishes |
