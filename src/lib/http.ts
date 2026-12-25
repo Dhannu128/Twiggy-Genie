@@ -16,7 +16,9 @@ export const clearSessionCookie = async () => { (await cookies()).delete(SESSION
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
   const token = await readSessionToken();
-  return token ? (await findUserByToken(token))?.user ?? null : null;
+  const found = token ? await findUserByToken(token) : null;
+  // An assistant's token does not become a login by being sent as a cookie.
+  return found?.kind === "session" ? found.user : null;
 }
 
 /** The address the visitor sees. Behind a proxy, request.url can hold an internal one. */
@@ -31,6 +33,16 @@ export async function requireUser(request: Request): Promise<CurrentUser> {
   const bearer = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
   const user = bearer ? (await findUserByToken(bearer))?.user : await getCurrentUser();
   if (!user) throw new CommerceError("UNAUTHENTICATED", "Log in first.");
+  return user;
+}
+
+/**
+ * For what only the person may do in the web app: change the diet and allergies, drop limits said in chat, and hand out
+ * access. An assistant's token is refused here. Otherwise an assistant that read a trick in a menu could switch an allergy off.
+ */
+export async function requirePerson(): Promise<CurrentUser> {
+  const user = await getCurrentUser();
+  if (!user) throw new CommerceError("UNAUTHENTICATED", "Log in to the web app first. An assistant's token cannot do this.");
   return user;
 }
 

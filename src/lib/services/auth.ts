@@ -54,14 +54,17 @@ export async function signUp(input: { email: string; name: string; password: str
 // Checked when the email is unknown, so that response time does not reveal who has an account.
 const decoyHash = hashPassword(randomBytes(16).toString("hex"));
 
-export async function logIn(email: string, password: string): Promise<string> {
+/** Counted per email, against many guesses at one account, and per address, against one guess at many accounts. */
+export async function logIn(email: string, password: string, address = "local"): Promise<string> {
   const attempts = `login:${email.toLowerCase()}`;
   await assertUnderLimit({ key: attempts, max: 10, minutes: 15, message: "Too many wrong passwords for this email. Try again in 15 minutes." });
+  const fromHere = `login-from:${address}`;
+  await assertUnderLimit({ key: fromHere, max: 50, minutes: 15, message: "Too many wrong passwords from this address. Try again in 15 minutes." });
   const db = await getDb();
   const [user] = await db.select().from(users).where(eq(users.email, email.toLowerCase()));
   const matches = await verifyPassword(password, user?.passwordHash ?? (await decoyHash));
   if (!user?.passwordHash || !matches) {
-    await recordEvent(attempts);
+    await Promise.all([recordEvent(attempts), recordEvent(fromHere)]);
     throw new CommerceError("UNAUTHENTICATED", "Email or password is incorrect.");
   }
   return createToken(user.id, "session");
@@ -80,16 +83,16 @@ async function createGuest(name: string, kind: "session" | "mcp", profile: NewPr
 export const createEvalUser = (profile: NewProfile) => createGuest("Eval user", "mcp", profile);
 export const createDemoUser = (profile: NewProfile) => createGuest("Guest", "session", profile);
 
-export async function findUserByToken(token: string): Promise<{ user: CurrentUser; expiresAt: Date } | null> {
+export async function findUserByToken(token: string): Promise<{ user: CurrentUser; kind: "session" | "mcp"; expiresAt: Date } | null> {
   const [row] = await (await getDb())
-    .select({ id: users.id, email: users.email, name: users.name, profile: profiles, expiresAt: accessTokens.expiresAt })
+    .select({ id: users.id, email: users.email, name: users.name, profile: profiles, kind: accessTokens.kind, expiresAt: accessTokens.expiresAt })
     .from(accessTokens)
     .innerJoin(users, eq(users.id, accessTokens.userId))
     .innerJoin(profiles, eq(profiles.userId, users.id))
     .where(and(eq(accessTokens.tokenHash, hashToken(token)), gt(accessTokens.expiresAt, new Date())));
   if (!row) return null;
-  const { expiresAt, ...user } = row;
-  return { user, expiresAt };
+  const { kind, expiresAt, ...user } = row;
+  return { user, kind, expiresAt };
 }
 
 export async function revokeToken(token: string): Promise<void> {

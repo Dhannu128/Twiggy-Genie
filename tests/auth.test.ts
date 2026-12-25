@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { getDb } from "@/db";
 import { accessTokens, users } from "@/db/schema";
-import { findUserByToken, logIn, revokeToken, signUp } from "@/lib/services/auth";
+import { createToken, findUserByToken, logIn, revokeToken, signUp } from "@/lib/services/auth";
+import { recordEvent } from "@/lib/services/rate-limit";
 import { toEvalProfile, evalProfileInput } from "@/lib/services/profile-input";
 
 const profile = toEvalProfile(evalProfileInput.parse({ diet: "veg" }));
@@ -32,5 +33,19 @@ describe("accounts", () => {
     await expect(logIn("meera@example.com", "correct horse")).rejects.toThrow("Too many wrong passwords");
     await signUpAs("kabir@example.com");
     expect(await logIn("kabir@example.com", "correct horse")).toBeTruthy();
+  });
+
+  it("stops one address from trying many accounts, and leaves other addresses alone", async () => {
+    await signUpAs("isha@example.com");
+    await Promise.all(Array.from({ length: 50 }, () => recordEvent("login-from:203.0.113.7")));
+    await expect(logIn("isha@example.com", "correct horse", "203.0.113.7")).rejects.toThrow("from this address");
+    expect(await logIn("isha@example.com", "correct horse", "203.0.113.8")).toBeTruthy();
+  });
+
+  it("tells a login from an assistant's token", async () => {
+    const session = await signUpAs("dev@example.com");
+    const { user, kind } = (await findUserByToken(session))!;
+    expect(kind).toBe("session");
+    expect((await findUserByToken(await createToken(user.id, "mcp")))!.kind).toBe("mcp");
   });
 });

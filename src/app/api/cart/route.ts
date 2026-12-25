@@ -1,5 +1,5 @@
 import { inputs } from "@/mcp/schemas";
-import { readBody, requireUser, route } from "@/lib/http";
+import { readBody, requirePerson, requireUser, route } from "@/lib/http";
 import { addToCart, forgetLimits, viewCart } from "@/lib/services/cart";
 import { toOrderLimits } from "@/lib/services/profile-input";
 
@@ -18,8 +18,8 @@ export const POST = route(async (request) => {
 });
 
 /** Forgets what was said for this order only. The dishes and the profile's own limits stay. */
-export const DELETE = route(async (request) => {
-  const user = await requireUser(request);
+export const DELETE = route(async () => {
+  const user = await requirePerson();
   await forgetLimits(user.id);
   return viewCart(user.id, user.profile);
 });

@@ -20,10 +20,12 @@ export async function recordEvent(key: string): Promise<void> {
   await db.delete(rateEvents).where(and(eq(rateEvents.key, key), lt(rateEvents.createdAt, sql`now() - interval '1 hour'`)));
 }
 
+/** Vercel sets this header itself, so a visitor cannot choose it. Without Vercel, all visitors share one count. */
+export const addressOf = (request: Request) => request.headers.get("x-real-ip") ?? "local";
+
 /** For pages that anyone can call without logging in, so that a script cannot fill the database with users. */
 export async function claimVisit(request: Request, what: string, max: number): Promise<void> {
-  // Vercel sets this header itself, so a visitor cannot choose it. Without Vercel, all visitors share one count.
-  const key = `${what}:${request.headers.get("x-real-ip") ?? "local"}`;
+  const key = `${what}:${addressOf(request)}`;
   await assertUnderLimit({ key, max, minutes: 10, message: "Too many new users from this address. Try again in 10 minutes." });
   await recordEvent(key);
 }
