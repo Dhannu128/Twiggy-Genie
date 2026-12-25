@@ -130,9 +130,11 @@ describe("steps that need no model", () => {
 
 describe("a clear yes", () => {
   it.each(["yes", "Yes, place the order", "ok confirm", "haan kar do", "theek hai", "haan bhai order kar do", "👍", "👍🏽", "हाँ", "ठीक है, कर दो",
-    "yes please", "Yes, thanks!", "ok", "confirm and place it", "ji haan", "haanji", "mangwa do", "that’s fine", "yes that is fine", "looks good, go ahead"])("accepts %s", (t) => expect(isClearYes(t)).toBe(true));
+    "yes please", "Yes, thanks!", "ok", "confirm and place it", "ji haan", "haanji", "mangwa do", "that’s fine", "yes that is fine", "looks good, go ahead",
+    "हां भाई", "हाँ ऑर्डर कर दो", "यस प्लीज़", "ओके कन्फर्म"])("accepts %s", (t) => expect(isClearYes(t)).toBe(true));
   it.each(["no", "yes but make it two", "nahi", "haan lekin paneer hata do", "ok, what is the total?", "make it two", "wait", "don't confirm", "something spicy",
-    "I am allergic to peanuts, yes place it", "haan do kar do", "ok how long will it take", "ok thanks", "yes and a coke", "ok 2 plates", "ok show me desserts", "please", "", "yes?", "order the dosa"])("rejects %s", (t) => expect(isClearYes(t)).toBe(false));
+    "I am allergic to peanuts, yes place it", "haan do kar do", "ok how long will it take", "ok thanks", "yes and a coke", "ok 2 plates", "ok show me desserts", "please", "", "yes?", "order the dosa",
+    "भाई", "हां भाई दो कर दो", "हां लेकिन पनीर हटा दो", "नहीं भाई"])("rejects %s", (t) => expect(isClearYes(t)).toBe(false));
 });
 
 describe("Genie's confirmation gate", () => {
