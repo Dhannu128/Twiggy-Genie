@@ -32,6 +32,12 @@ async function connect(token: string) {
   });
 }
 
+const CANCEL = /(?<![\p{L}])(?:cancel|cancle|call (?:it )?off|radd|कैंसल|कैंसिल|रद्द)/iu;
+/** "Please don't cancel it", "cancel mat karo". */
+const KEEP = /(?<![\p{L}])(?:do ?n[o']?t|do not|never|not|no need to|without|mat|na|मत)\s+(?:\p{L}+\s+){0,2}cancel|(?:cancel|कैंसल|कैंसिल|रद्द)\p{L}*\s+(?:\p{L}+\s+)?(?:mat|nahi+n?|nahin|na kar\p{L}*|मत|नहीं)(?![\p{L}\p{M}])/iu;
+/** A yes counts as well: it answers "Shall I cancel it?". */
+const asksToCancel = (message: string) => { const text = message.replaceAll("’", "'"); return (CANCEL.test(text) && !KEEP.test(text)) || isClearYes(text); };
+
 const refuse = (message: string) => ({
   content: [{ type: "text", text: JSON.stringify({ error: { code: "WAIT_FOR_USER", message } }) }],
   isError: true,
@@ -79,6 +85,9 @@ export function guardTools(tools: ToolSet, lastUserMessage: string, limit: numbe
       if (!isClearYes(lastUserMessage)) return "The latest message is not a clear yes. Show the summary again and ask for one.";
       return null;
     }),
+    // The only other step that cannot be taken back.
+    cancel_order: wrap("cancel_order", () => asksToCancel(lastUserMessage) ? null
+      : "The latest message does not ask to cancel an order. If the user may want that, ask one short question and stop."),
   } as ToolSet;
 }
 

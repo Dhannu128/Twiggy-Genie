@@ -7,9 +7,13 @@ const AMOUNT = String.raw`(₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(${THOUSAND}
 const NOT_A_TOTAL = String.raw`(?!\s*(?:-\s*)?(?:min|km|hour|hr|ghante|minute|star|k?cal|gram|gm|item|dish|piece|pc|plate|portion|serving|roti|naan|people|person|log|each|apiece|per\b|a (?:plate|piece|head|person)|मिनट|लोग))`;
 const BEFORE = String.raw`under|below|within|less than|up ?to|at most|max(?:imum)?|(?:no|not) (?:more than|over|above)|nothing (?:over|above)|don'?t (?:go|spend) (?:over|above|more than)|(?:my )?(?:budget|limit|cap)(?: is| of| at)?(?: around| about)?`;
 const AFTER = String.raw`(?:ke|k) (?:andar|under|neeche|niche)|se (?:kam|neeche|niche)|tak|max(?:imum)?|or (?:less|under|below)|budget|के (?:अंदर|अन्दर|नीचे)|से (?:कम|नीचे)|तक`;
+/** "I have ₹300", "mere paas 300 rupaye hain". "I have 30 guests" names no money. */
+const HAVE = String.raw`(?:(?:i|we)(?:'ve| have)(?: only)?(?: got)?(?: only| just)?|(?:mere|hamare) paas(?: sirf| bas)?|sirf|मेरे पास(?: सिर्फ़?)?|सिर्फ़?)\s*(?=₹|rs|inr|\d[\d,.]*\s*(?:k\s*)?(?:rupees?|rupaye|rupay|bucks|रुपये|रुपए|रुपय))`;
 const LIMITS = [
   new RegExp(String.raw`(?<![\p{L}])(?:${BEFORE})\s*${AMOUNT}${NOT_A_TOTAL}`, "iu"),
   new RegExp(String.raw`(?<![\d,.])${AMOUNT}\s*(?:${AFTER})(?![\p{L}\p{M}])`, "iu"),
+  new RegExp(String.raw`(?<![\p{L}])${HAVE}${AMOUNT}${NOT_A_TOTAL}`, "iu"),
+  new RegExp(String.raw`(?<![\d,.])${AMOUNT}\s*to spend(?![\p{L}])`, "iu"),
 ];
 const RAISED = [
   new RegExp(String.raw`(₹|\brs\.?)\s*(\d[\d,]*(?:\.\d+)?)\s*(${THOUSAND})?`, "iu"),

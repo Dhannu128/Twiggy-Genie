@@ -18,8 +18,8 @@ const ONLY_YES = new RegExp(`^(?:(?:${YES}|${POLITE}) )+$`, "u");
 const SAYS_YES = new RegExp(`(?:^| )(?:${YES}) `, "u");
 /** "Ha ha" is a laugh. "Haan haan" is a yes. */
 const LAUGH = /(?:^| )(?:(?:ha|he) (?:ha|he) |हा हा )/;
-/** "Ok thanks" often ends a chat, so it is asked again. "Yes, thanks" is a yes. */
-const POLITE_GOODBYE = /^(?:ok|okay|fine|great|sure) (?:thanks|thank you) $/;
+/** "Ok thanks bhai" often ends a chat, so it is asked again. "Yes, thanks" is a yes. */
+const POLITE_GOODBYE = new RegExp(`^(?=.*\\b(?:thanks|thank you|shukriya|dhanyavaad) )(?:(?:ok|okay|fine|sure|done|perfect|correct|ओके|${POLITE}) )+$`, "u");
 
 export function isClearYes(message: string): boolean {
   if (message.includes("?")) return false;

@@ -21,11 +21,23 @@ const listOf = (words: string[]) => {
 const pattern = (source: string) => new RegExp(source, "giu");
 
 const ANY = listOf(ALLERGEN_WORDS);
+/** "Mustard and peanuts": a food that no menu is labelled for must not hide the next one. */
+const OTHERS = String.raw`(?:(?!(?:order|get|show|find|add|give|bring|want|make)${END})\p{L}+\s*(?:,|/|&|\s(?:and|or|aur|ya))\s*){0,3}`;
+const MANY = String.raw`${OTHERS}${ANY}(?:\s*(?:,|/|&|and|or|aur|ya)\s*${OTHERS}${ANY})*`;
 const ALLERGY = "(?:allerg(?:ic|y|ies)|intoleran(?:t|ce)|एलर्जी|एलर्जिक)";
 /** "Allergic to nuts and milk", "peanut allergy", "mujhe doodh se allergy hai", "मूंगफली से एलर्जी", "gluten-free". */
 const ALLERGIC = [
-  pattern(String.raw`${ALLERGY}(?: to|:| is| are)?\s+(?:any |all )?(${ANY})`),
+  pattern(String.raw`${ALLERGY}(?: to|:| -| is| are)?\s+(?:any |all )?(${MANY})`),
   pattern(String.raw`${START}(${ANY})(?:\s+(?:se|से))?[\s-]+(?:${ALLERGY}|free${END})`),
+];
+const SOMEONE = String.raw`(?:me|us|him|her|them|my \p{L}+)`;
+const HARMS = String.raw`(?:makes? ${SOMEONE} (?:\p{L}+ )?(?:sick|ill|itch|itchy|vomit|throw up|swell)|gives? ${SOMEONE} (?:an? |bad )*(?:rash|rashes|hives|reaction|stomach ?ache|cramps)|upsets? (?:my|his|her|our) (?:stomach|tummy)|(?:do|does)(?:n't| not) agree with ${SOMEONE}|(?:could|can|will|would|might) kill ${SOMEONE}|(?:is|are) (?:\p{L}+ )?(?:dangerous|deadly|poison|poisonous|harmful) (?:for|to) ${SOMEONE}|se (?:\p{L}+ )?(?:problem|reaction|khujli|dikkat|pet))`;
+const REACTION = String.raw`(?:hives|rash|rashes|reaction|react|sick|ill|itchy|cramps|vomit|break out|(?:throat|face|tongue|lips) swells?(?: up)?|anaphyla\p{L}+)(?: (?:badly|really|very|up))*`;
+/** An allergy without the word: "peanuts make me sick", "my throat swells when I eat cashews", "doodh se problem hai", "I'm coeliac". */
+const HARMED = [
+  pattern(String.raw`${START}(${ANY})\s+${HARMS}${END}`),
+  pattern(String.raw`${START}${REACTION}\s+(?:to|from|with|when|whenever|if|after)\s+(?:(?:i|we|he|she|they)\s+)?(?:(?:eat|eats|have|has|drink|drinks|eating|having|drinking)\s+)?(?:any |some |the )?(${ANY})`),
+  pattern(String.raw`${START}(co?eliac)${END}`),
 ];
 
 /** "No cream" is a matter of taste, and avoiding all dairy for it would hide too much. "No milk" or "no egg" is not. */
@@ -45,7 +57,7 @@ const WELCOME = pattern(String.raw`${START}(${PLAIN})\s+(?:is|are)\s+(?:fine|ok|
 /** "I am not allergic to peanuts" takes the allergy back, but only one that was said in this chat. */
 const TAKEN_BACK = /(?<![\p{L}])(?:not|no|never|isn'?t|aren'?t|don'?t|nahi+n?|nahin)(?![\p{L}])[^.!;,]{0,20}$|^[^.!;]{0,8}(?<![\p{L}\p{M}])(?:nahi+n?|nahin|नहीं)(?![\p{L}\p{M}])/iu;
 
-const DIET_WORD = "(jain|eggetarian|veg(?:etarian)?|शाकाहारी|जैन)";
+const DIET_WORD = "(jain|eggetarian|vegan|veg(?:etarian)?|शाकाहारी|जैन)";
 const DIET = [
   pattern(String.raw`${START}(?:i am|i'm|we are|we're|main|mai|mein|hum|he is|she is|they are|friend is|for (?:a|my)|मैं|हम)\s+(?:(?:a|an|pure|strict|strictly|only|jain friend|friend who is)\s+)*${DIET_WORD}${END}`),
   pattern(String.raw`${START}(?:eats?|eating)\s+(?:(?:only|just|pure|strictly)\s+)*${DIET_WORD}${END}`),
@@ -53,6 +65,8 @@ const DIET = [
 ];
 /** "Jain food please" is a diet as well, unless the same message also asks for meat or egg for somebody else. */
 const DIET_FOOD = pattern(String.raw`${START}(?<!non[\s-]?)${DIET_WORD}\s+(?:food|meal|lunch|dinner|khana|खाना|भोजन)${END}`);
+/** A vegan dish is a veg dish without dairy. Unlike "veg", the word is not part of any dish's name. */
+const VEGAN = pattern(String.raw`${START}(?<!non[\s-]?)vegan${END}`);
 const MEAT = /non[\s-]?veg|chicken|mutton|fish|prawn|crab|egg|anda/i;
 const dietNamed = (word: string): Diet => (/^(jain|जैन)$/i.test(word) ? "jain" : /^eggetarian$/i.test(word) ? "eggetarian" : "veg");
 
@@ -77,7 +91,7 @@ export function statedRules(messages: UIMessage[]): StatedRules {
     const read = (match: RegExpExecArray) => parseAllergens([match[1]!]).allergens;
     let named = false;
 
-    for (const match of ALLERGIC.flatMap((p) => [...text.matchAll(p)])) {
+    for (const match of [...ALLERGIC, ...HARMED].flatMap((p) => [...text.matchAll(p)])) {
       const { before, after } = around(match);
       const takenBack = TAKEN_BACK.test(before) || TAKEN_BACK.test(after.slice(0, 30));
       for (const allergen of read(match)) if (takenBack) { allergic.delete(allergen); avoided.delete(allergen); } else allergic.add(allergen);
@@ -85,8 +99,10 @@ export function statedRules(messages: UIMessage[]): StatedRules {
     }
     for (const match of AVOIDED.flatMap((p) => [...text.matchAll(p)])) for (const allergen of read(match)) avoided.add(allergen);
     for (const match of text.matchAll(WELCOME)) for (const allergen of read(match)) avoided.delete(allergen);
-    for (const match of [...DIET, ...(MEAT.test(text) ? [] : [DIET_FOOD])].flatMap((p) => [...text.matchAll(p)])) {
-      if (!TAKEN_BACK.test(around(match).before)) diet = stricterDiet(diet, dietNamed(match[1]!));
+    for (const match of [...DIET, ...(MEAT.test(text) ? [] : [DIET_FOOD, VEGAN])].flatMap((p) => [...text.matchAll(p)])) {
+      if (TAKEN_BACK.test(around(match).before)) continue;
+      diet = stricterDiet(diet, dietNamed(match[1] ?? "vegan"));
+      if (/vegan/i.test(match[0])) avoided.add("dairy");
     }
 
     const mention = named ? undefined : [...text.matchAll(UNNAMED)].find((m) => !NO_ALLERGY.test(text.slice(Math.max(0, m.index - 20), m.index + m[0].length + 8)));

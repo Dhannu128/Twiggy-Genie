@@ -149,6 +149,7 @@ describe("a clear yes", () => {
     "haan haan", "हां भाई", "हाँ ऑर्डर कर दो", "यस प्लीज़", "ओके कन्फर्म"])("accepts %s", (t) => expect(isClearYes(t)).toBe(true));
   it.each(["no", "ha ha", "haha ha ha", "हा हा", "yes but make it two", "nahi", "haan lekin paneer hata do", "ok, what is the total?", "make it two", "wait", "don't confirm", "something spicy",
     "I am allergic to peanuts, yes place it", "haan do kar do", "ok how long will it take", "ok thanks", "yes and a coke", "ok 2 plates", "ok show me desserts", "please", "", "yes?", "order the dosa",
+    "ok thanks bhai", "okay thank you so much", "perfect thank you", "done thanks", "sure thanks yaar",
     "भाई", "हां भाई दो कर दो", "हां लेकिन पनीर हटा दो", "नहीं भाई"])("rejects %s", (t) => expect(isClearYes(t)).toBe(false));
 });
 
@@ -168,6 +169,20 @@ describe("Genie's confirmation gate", () => {
     await chat.say("how long will it take?", [place, "..."]);
     expect(await chat.orders()).toHaveLength(0);
   });
+});
+
+describe("cancelling an order", () => {
+  const tries = async (message: string) => {
+    const chat = await newChat();
+    await chat.say("order the dosa", [add, preview, "Shall I place it?"]);
+    await chat.say("yes", [place, "Done."]);
+    const [order] = await chat.orders();
+    await chat.say(message, [{ tool: "cancel_order", args: () => ({ order_id: order!.order_id }) }, "..."]);
+    return (await chat.orders())[0]!.status === "CANCELLED";
+  };
+
+  it.each(["cancel it", "No, cancel my order please", "order cancel kar do", "ऑर्डर कैंसल कर दो", "yes"])("goes ahead after %j", async (message) => expect(await tries(message)).toBe(true));
+  it.each(["please don't cancel my order", "cancel mat karo", "where is my order?", "is it late?"])("is refused after %j, whatever the model does", async (message) => expect(await tries(message)).toBe(false));
 });
 
 describe("a spending limit stated in chat", () => {
@@ -202,6 +217,11 @@ describe("a spending limit stated in chat", () => {
     [["30 minute tak"], null],
     [["under 30 min and under 400"], 400],
     [["under 45 mins"], null],
+    [["300 rupees to spend on lunch"], 300],
+    [["I've got ₹250"], 250],
+    [["mere paas sirf 200 rupaye hain"], 200],
+    [["I have 30 guests"], null],
+    [["is the total 340 rupees?"], null],
   ])("reads %j as %s", (texts, limit) => expect(said(...texts)).toBe(limit));
 
   it("rises to the total Genie named when the user agrees, and not when a cheaper order was shown", () => {
@@ -252,6 +272,20 @@ describe("allergies and diets stated in chat", () => {
     ["paneer tikka, no cream", []],
     ["No, egg fried rice", []],
     ["I have no peanut allergy", []],
+    ["peanuts make me sick", ["peanut"]],
+    ["my throat swells when I eat cashews", ["tree_nut"]],
+    ["doodh se problem hai", ["dairy"]],
+    ["doodh se problem nahi hai", []],
+    ["eggs don't make me sick", []],
+    ["I'm sick of paneer", []],
+    ["I am sick, get me an egg curry", []],
+    ["paneer makes me happy", []],
+    ["I have celiac disease", ["gluten"]],
+    ["I am not celiac", []],
+    ["allergic to mustard and peanuts", ["peanut"]],
+    ["allergies - egg, milk", ["egg", "dairy"]],
+    ["allergic to peanuts, order a paneer tikka", ["peanut"]],
+    ["I'm vegan", ["dairy"]],
   ])("reads %j as %j", (text, allergens) => expect(said(text).allergens).toEqual(allergens));
 
   it("keeps them for the whole chat, until the user takes one back", () => {
@@ -266,6 +300,8 @@ describe("allergies and diets stated in chat", () => {
     expect(said("I am non-vegetarian").diet).toBeNull();
     expect(said("vegetarian hoon").diet).toBe("veg");
     expect(said("jain food please").diet).toBe("jain");
+    expect(said("a vegan snack").diet).toBe("veg");
+    expect(said("I'm not vegan").diet).toBeNull();
     expect(said("non veg food please").diet).toBeNull();
     expect(said("one veg meal and one chicken biryani").diet).toBeNull();
   });

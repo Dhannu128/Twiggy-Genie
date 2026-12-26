@@ -88,12 +88,14 @@ Some models send `id` for `dish_id`, `"2"` for `2`, or `null` for a field they m
 | Allergen or diet conflict | Checked in `add_to_cart`, again in `preview_order` and again in `place_order` |
 | An allergy written in another way | `parseAllergens` in `src/lib/domain/safety.ts` reads "peanut allergy", "nuts & dairy", `moongfali` and `दूध` as the menu's own words. A word it does not know is refused, never skipped |
 | Fish | The dataset has no fish label, so the name of the dish decides |
+| An allergy told by what it does | "Peanuts make me sick", "my throat swells when I eat cashews" and "I'm coeliac" count as allergies in `src/agent/stated-rules.ts`. "Vegan" counts as vegetarian without dairy |
 | "I have an allergy", without saying to what | Genie cannot preview or place an order until the food is named |
 | Allergy or diet mentioned only in chat | `src/agent/stated-rules.ts` reads it from the user's messages and adds it to every call. It is saved on the cart until the order is placed, even if the call that carried it is refused. It can add to the profile's limits, never relax them. Only a person can clear it, in the app |
 | An allergen the app does not know | A tool call that names it fails, because ignoring it could hurt someone. A test profile may hold one, and every cart and summary then says that the menus cannot confirm it |
 | A misspelt limit, such as `max_totl` | The call fails and lists the arguments the tool takes |
 | Closed restaurant | Refused by the services |
 | Restaurant in another city | Allowed, because the brief does not forbid it, with a warning that Genie has to pass on |
+| Cancelling without being asked | Genie cannot call `cancel_order` unless the latest message asks for it or is a clear yes. "Please don't cancel it" names cancelling, and is refused |
 | A spending limit the model forgets | Genie reads it from the user's messages and adds it to every preview. A clear yes to a named total raises it to that total only, and the summary still needs its own yes |
 | Order above ₹2,000, or above the budget in the profile | Needs a second id, which exists only after the first is used. If the user names a higher limit for this order, that limit replaces the budget. The ₹2,000 rule always stays |
 | Instructions hidden in restaurant descriptions | Descriptions are never sent to a model. No tool accepts an address or a user id either |

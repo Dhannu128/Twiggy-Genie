@@ -1,7 +1,7 @@
 /**
  * Plays the user in full chats against a running app, and grades what really happened:
  *   npm run evals                                       the 40 sample intents of the dataset
- *   npm run evals -- --suite conversations --trials 3   24 longer chats, three times each
+ *   npm run evals -- --suite conversations --trials 3   26 longer chats, three times each
  *   npm run evals -- --player stranger                  a plain model that sees only the MCP tools
  *   npm run evals -- --url https://... --only 1,5       a live site, some scenarios (the others keep their last result)
  *

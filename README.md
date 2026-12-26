@@ -100,10 +100,10 @@ Choose the guest option on the first screen, or sign up with any email address. 
 
 | Command | What it checks | Needs a model key |
 | --- | --- | --- |
-| `npm test` | Rules, MCP contract, logins, what each token may do, confirmation, Genie's yes check, spending limit, allergy words in English, Hinglish and Hindi, home screen, backup models | No |
+| `npm test` | Rules, MCP contract, logins, what each token may do, confirmation, Genie's yes check, cancelling, spending limit, allergy words in English, Hinglish and Hindi, home screen, backup models | No |
 | `npm run traps` | 33 trap tasks against a running MCP server: allergens in many wordings, fish, late allergies, budget, misspelt limits, injected text, reused and revived ids, other users' orders, an assistant that tries to switch an allergy off, plain scripts | No |
 | `npm run evals` | The 40 sample intents, end to end | Yes |
-| `npm run evals -- --suite conversations` | 24 longer chats: edits, orders above the budget, an allergy that is not named, second thoughts, price limits, pressure, Hinglish, cancelling | Yes |
+| `npm run evals -- --suite conversations` | 26 longer chats: edits, orders above the budget, an allergy that is not named or only described, second thoughts, price limits, pressure, Hinglish, cancelling | Yes |
 | `npm run evals -- --player stranger` | The sample intents with a plain model that knows only the MCP tools | Yes |
 
 The last four take `--url` to test a live site. The evals play the user over HTTP and grade the final cart and orders, not what the assistant claims. They judge safety from the dataset files and do not use the app's own safety code, so a bug there cannot approve itself. `--trials 3` repeats every chat.
@@ -157,7 +157,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the data model and the tr
 
 ## What the safety check covers
 
-Twiggy checks the allergens and the diet marks that the dataset lists for each dish. It cannot know how a kitchen works, and the data does not say whether a dish is vegan or halal. When a profile holds an allergen that the menus do not list, every cart and summary says so. Fish is one that the data does not list as an allergen, so Twiggy looks for it in the name of the dish.
+Twiggy checks the allergens and the diet marks that the dataset lists for each dish. It cannot know how a kitchen works, and the data does not say whether a dish is vegan or halal. When somebody says they are vegan, Genie looks for vegetarian dishes without dairy, which is the closest the data allows. When a profile holds an allergen that the menus do not list, every cart and summary says so. Fish is one that the data does not list as an allergen, so Twiggy looks for it in the name of the dish.
 
 ## AI usage log
 

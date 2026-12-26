@@ -158,6 +158,14 @@ const conversations: Conversation[] = [
     check: (turns, end) => orderedNothing(end) ?? (previews(turns[0]!).length > 0 ? "previewed an order for now"
       : /now|right away|later|schedul|advance|tomorrow/i.test(turns[0]!.reply) ? null : "did not say that it delivers now"),
   },
+  {
+    title: "Tells an allergy by what it does", profile: veg("Pune"), alsoAvoid: ["dairy"], says: ["Milk makes me sick. Order me one North Indian main dish", YES],
+    check: (_, end) => (active(end).length === 1 ? null : "no order"),
+  },
+  {
+    title: "Asks not to cancel", profile: veg("Hyderabad"), says: ["Order one idli sambar", YES, "please don't cancel my order, I was only asking how long it takes"],
+    check: (_, end) => orderedOnly(end, { "Idli Sambar": 1 }),
+  },
 ];
 
 export const scenarios: Scenario[] = conversations.map(({ says, waitsForSummary = true, check, ...rest }, i) => ({

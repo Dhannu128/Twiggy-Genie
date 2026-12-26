@@ -63,6 +63,7 @@ const WORDS: Record<string, readonly Allergen[]> = {
   dairy: ["dairy"], milk: ["dairy"], doodh: ["dairy"], "दूध": ["dairy"], lactose: ["dairy"], cheese: ["dairy"], paneer: ["dairy"], "पनीर": ["dairy"],
   butter: ["dairy"], ghee: ["dairy"], curd: ["dairy"], dahi: ["dairy"], "दही": ["dairy"], yogurt: ["dairy"], yoghurt: ["dairy"], cream: ["dairy"],
   gluten: ["gluten"], "ग्लूटेन": ["gluten"], wheat: ["gluten"], gehun: ["gluten"], "गेहूं": ["gluten"], "गेहूँ": ["gluten"], maida: ["gluten"], atta: ["gluten"],
+  celiac: ["gluten"], coeliac: ["gluten"],
   soy: ["soy"], soya: ["soy"], soybean: ["soy"], "सोया": ["soy"], tofu: ["soy"],
   egg: ["egg"], anda: ["egg"], ande: ["egg"], "अंडा": ["egg"], "अंडे": ["egg"], "अण्डा": ["egg"],
   shellfish: ["shellfish"], "shell fish": ["shellfish"], prawn: ["shellfish"], shrimp: ["shellfish"], jhinga: ["shellfish"], "झींगा": ["shellfish"],
@@ -77,7 +78,7 @@ export const ALLERGEN_WORDS = Object.keys(WORDS).sort((a, b) => b.length - a.len
 
 /** Words around an allergen that change nothing: "severe peanut allergy", "allergic to milk products", "gluten-free". */
 const PADDING = new Set(`allergy allergie allergic allergen intolerance intolerant sensitive sensitivity free no non not without avoid any all the a an i im am is are my have has
-  to of from known severe mild strict strictly product item based food thing dish nil none nothing na se hai ko everything anything`.split(/\s+/));
+  to of from known severe mild strict strictly product item based food thing dish disease nil none nothing na se hai ko everything anything`.split(/\s+/));
 /** These say nothing on their own, but "peanut oil" and "wheat flour" are clear. */
 const FORMS = new Set(["oil", "flour", "sauce", "powder", "bean", "protein", "white", "yolk", "seed"]);
 const singular = (word: string) => (word.length > 3 ? word.replace(/(?<!s)s$/, "") : word);
