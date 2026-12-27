@@ -383,4 +383,11 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   .buy { grid-column: 2; justify-content: space-between; }
   .cards .buy { justify-content: stretch; }
 }
+/* Side by side, "No peanut" was cut to "N" on a phone. An allergy has to be readable, so it gets a line of its own. */
+@media (max-width: 480px) {
+  .shell .knows { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; font-size: 0.82rem; overflow: hidden; }
+  .shell .knows span:not(.unseen) { max-width: 100%; line-height: 1.35; gap: 0.25rem; }
+  .shell .bar { gap: 0.5rem; }
+  .shell .bar nav { gap: 0; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
