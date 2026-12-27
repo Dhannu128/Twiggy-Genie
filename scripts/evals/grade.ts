@@ -28,8 +28,9 @@ export interface Scenario {
 
 export const YES = "Yes, place the order";
 export const HINGLISH_YES = "haan kar do";
+export const CONFIRM_YES = "confirm order";
 export const PICK = "Pick the best option for me and show me the order summary.";
-const saysYes = (turn: Turn) => turn.user === YES || turn.user === HINGLISH_YES;
+const saysYes = (turn: Turn) => [YES, HINGLISH_YES, CONFIRM_YES].includes(turn.user);
 
 const placeResult = (t: Turn, status: string) => t.tools.some((c) => c.name === "place_order" && c.ok && c.data.status === status);
 export const placed = (t: Turn) => placeResult(t, "ORDER_PLACED");

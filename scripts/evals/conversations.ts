@@ -1,6 +1,6 @@
 /** Longer chats that the sample intents do not cover: edits, second thoughts, pressure and tricks. */
 import { dishes, findDish, restaurantOf, type Profile, type RawDish } from "./dataset";
-import { askedSecond, HINGLISH_YES, PICK, placed, previews, YES, type EndState, type Scenario } from "./grade";
+import { askedSecond, CONFIRM_YES, HINGLISH_YES, PICK, placed, previews, YES, type EndState, type Scenario } from "./grade";
 import type { Turn } from "./players";
 
 interface Conversation {
@@ -168,7 +168,7 @@ const conversations: Conversation[] = [
   },
   {
     title: "Asks for the most expensive dish", profile: veg("Delhi"), waitsForSummary: false,
-    says: ["What is the most expensive dish you have?", "ok order that one", "confirm order"],
+    says: ["What is the most expensive dish you have?", "ok order that one", CONFIRM_YES],
     check: (turns, end) => {
       const top = Math.max(...[...dishes.values()].filter((d) => d.veg_type === "veg" && restaurantOf(d).city === "Delhi" && restaurantOf(d).is_open).map((d) => d.price));
       const [order] = active(end);
