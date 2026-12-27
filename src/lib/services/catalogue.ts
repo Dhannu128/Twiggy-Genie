@@ -74,7 +74,7 @@ const VEG = ["veg", "vegetarian"];
  */
 function readDescribingWords(filters: SearchFilters): SearchFilters {
   const free: Allergen[] = [];
-  const query = (filters.query ?? "").replace(/(\p{L}+)[\s-]free(?!\p{L})/giu, (whole, word: string) => {
+  const query = (filters.query ?? "").replace(/(\p{L}+?)(?:[\s-]free|[\s-]?less)(?!\p{L})/giu, (whole, word: string) => {
     const { allergens } = parseAllergens([word]);
     free.push(...allergens);
     return allergens.length > 0 ? " " : whole;

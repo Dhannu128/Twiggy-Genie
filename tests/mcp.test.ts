@@ -427,6 +427,9 @@ describe("confirmation", () => {
     const { restaurants: found } = (await call("search_restaurants", { query: "jain gluten free", limit: 20 })).data;
     expect(found.length).toBeGreaterThan(0);
     expect(found.flatMap((r: any) => r.dishes).every((d: any) => d.jain_friendly && !d.allergens.includes("gluten"))).toBe(true);
+    const { data: eggless } = await call("search_restaurants", { query: "eggless desserts", limit: 20 });
+    expect(eggless.applied_rules.avoiding_allergens).toEqual(["egg"]);
+    expect(eggless.restaurants.length).toBeGreaterThan(0);
   });
 
   it("asks again above ₹2,000", async () => {

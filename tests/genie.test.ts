@@ -146,9 +146,11 @@ describe("steps that need no model", () => {
 describe("a clear yes", () => {
   it.each(["yes", "Yes, place the order", "ok confirm", "haan kar do", "theek hai", "haan bhai order kar do", "👍", "👍🏽", "हाँ", "ठीक है, कर दो",
     "yes please", "Yes, thanks!", "ok", "confirm and place it", "ji haan", "haanji", "mangwa do", "that’s fine", "yes that is fine", "looks good, go ahead",
-    "haan haan", "हां भाई", "हाँ ऑर्डर कर दो", "यस प्लीज़", "ओके कन्फर्म"])("accepts %s", (t) => expect(isClearYes(t)).toBe(true));
+    "haan haan", "हां भाई", "हाँ ऑर्डर कर दो", "यस प्लीज़", "ओके कन्फर्म",
+    "confirm order", "yes I confirm", "alright", "of course", "let's do it", "yess", "y", "kar de", "haan ji place kar do", "yes you can place it"])("accepts %s", (t) => expect(isClearYes(t)).toBe(true));
   it.each(["no", "ha ha", "haha ha ha", "हा हा", "yes but make it two", "nahi", "haan lekin paneer hata do", "ok, what is the total?", "make it two", "wait", "don't confirm", "something spicy",
     "I am allergic to peanuts, yes place it", "haan do kar do", "ok how long will it take", "ok thanks", "yes and a coke", "ok 2 plates", "ok show me desserts", "please", "", "yes?", "order the dosa",
+    "order", "order please", "I want this", "book it for tomorrow", "ok order one more", "yes, send it to my office", "alright thanks",
     "ok thanks bhai", "okay thank you so much", "perfect thank you", "done thanks", "sure thanks yaar",
     "भाई", "हां भाई दो कर दो", "हां लेकिन पनीर हटा दो", "नहीं भाई"])("rejects %s", (t) => expect(isClearYes(t)).toBe(false));
 });
@@ -222,6 +224,18 @@ describe("a spending limit stated in chat", () => {
     [["mere paas sirf 200 rupaye hain"], 200],
     [["I have 30 guests"], null],
     [["is the total 340 rupees?"], null],
+    [["a max of 300"], 300],
+    [["cheaper than 200"], 200],
+    [["it shouldn't cost more than 300"], 300],
+    [["dont cross 300"], 300],
+    [["300 se zyada nahi"], 300],
+    [["between 200 and 300"], 300],
+    [["200 to 300 rupees"], 300],
+    [["200 rupees mein kuch"], 200],
+    [["something spicy <300"], 300],
+    [["20 to 30 minutes"], null],
+    [["2 to 3 dosas"], null],
+    [["the dosa is 120 rupees, order two"], null],
   ])("reads %j as %s", (texts, limit) => expect(said(...texts)).toBe(limit));
 
   it("rises to the total Genie named when the user agrees, and not when a cheaper order was shown", () => {
@@ -286,6 +300,14 @@ describe("allergies and diets stated in chat", () => {
     ["allergies - egg, milk", ["egg", "dairy"]],
     ["allergic to peanuts, order a paneer tikka", ["peanut"]],
     ["I'm vegan", ["dairy"]],
+    ["eggless cake", ["egg"]],
+    ["i dont eat eggs", ["egg"]],
+    ["nothing with peanuts", ["peanut"]],
+    ["something that doesn't contain milk", ["dairy"]],
+    ["leave out the soy", ["soy"]],
+    ["sensitive to soy", ["soy"]],
+    ["im not allergic to egg", []],
+    ["hold on, egg curry", []],
   ])("reads %j as %j", (text, allergens) => expect(said(text).allergens).toEqual(allergens));
 
   it("keeps them for the whole chat, until the user takes one back", () => {
@@ -304,6 +326,15 @@ describe("allergies and diets stated in chat", () => {
     expect(said("I'm not vegan").diet).toBeNull();
     expect(said("non veg food please").diet).toBeNull();
     expect(said("one veg meal and one chicken biryani").diet).toBeNull();
+    expect(said("only veg please").diet).toBe("veg");
+    expect(said("only veg biryani").diet).toBeNull();
+    expect(said("my wife is jain").diet).toBe("jain");
+    expect(said("my order is veg biryani").diet).toBeNull();
+    expect(said("I dont eat meat").diet).toBe("eggetarian");
+    expect(said("no non-veg today").diet).toBe("veg");
+    expect(said("no onion no garlic").diet).toBe("jain");
+    expect(said("paneer, no onion").diet).toBeNull();
+    expect(said("no meat for me, but one chicken biryani for him").diet).toBeNull();
   });
 
   it("lifts a wish when the user changes their mind, but not an allergy", () => {

@@ -1,15 +1,24 @@
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
 import { isClearYes } from "./affirmation";
+import { userText } from "./user-text";
 
 const THOUSAND = "k|thousand|hazaa?r|hajaa?r|हज़ार|हजार";
 const AMOUNT = String.raw`(₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(${THOUSAND})?(?![\p{L}\d])\s*(?:rupees?|rupaye|rupay|rs|bucks|₹|रुपये|रुपए|रुपय)?`;
 // "Under 30 minutes" is a time, "max 2 plates" is a quantity, and "under 100 each" is a price per dish.
 const NOT_A_TOTAL = String.raw`(?!\s*(?:-\s*)?(?:min|km|hour|hr|ghante|minute|star|k?cal|gram|gm|item|dish|piece|pc|plate|portion|serving|roti|naan|people|person|log|each|apiece|per\b|a (?:plate|piece|head|person)|मिनट|लोग))`;
-const BEFORE = String.raw`under|below|within|less than|up ?to|at most|max(?:imum)?|(?:no|not) (?:more than|over|above)|nothing (?:over|above)|don'?t (?:go|spend) (?:over|above|more than)|(?:my )?(?:budget|limit|cap)(?: is| of| at)?(?: around| about)?`;
-const AFTER = String.raw`(?:ke|k) (?:andar|under|neeche|niche)|se (?:kam|neeche|niche)|tak|max(?:imum)?|or (?:less|under|below)|budget|के (?:अंदर|अन्दर|नीचे)|से (?:कम|नीचे)|तक`;
+const BEFORE = String.raw`under|below|within|less than|up ?to|at most|max(?:imum)?(?: of)?|cheaper than|<=?|(?:no|not) (?:more than|over|above)|not exceeding|(?:\p{L}+n't|not) (?:(?:go|spend|cost|be|pay) (?:over|above|more than)|exceed|cross)|nothing (?:over|above)|(?:my )?(?:budget|limit|cap)(?: is| of| at)?(?: around| about)?`;
+const AFTER = String.raw`(?:ke|k) (?:andar|under|neeche|niche)|se (?:kam|neeche|niche)|se (?:upar|zyada|jyada) (?:nahi+n?|nahin|mat|na)|tak|max(?:imum)?|or (?:less|under|below)|budget|के (?:अंदर|अन्दर|नीचे)|से (?:कम|नीचे)|तक`;
 /** "I have ₹300", "mere paas 300 rupaye hain". "I have 30 guests" names no money. */
 const HAVE = String.raw`(?:(?:i|we)(?:'ve| have)(?: only)?(?: got)?(?: only| just)?|(?:mere|hamare) paas(?: sirf| bas)?|sirf|मेरे पास(?: सिर्फ़?)?|सिर्फ़?)\s*(?=₹|rs|inr|\d[\d,.]*\s*(?:k\s*)?(?:rupees?|rupaye|rupay|bucks|रुपये|रुपए|रुपय))`;
+/** "Between 200 and 300", "200 to 300 rupees": the higher number is the limit. */
+const RANGE = String.raw`(?:between\s*(?:₹|rs\.?)?\s*\d[\d,]*\s*(?:and|to|-)|(?:₹|rs\.?)\s*\d[\d,]*\s*(?:to|se|-|–))\s*`;
+/** "In 200 rupees", "200 rupees mein". Without the word for money, "in 200" could be anything. */
+const MONEY = String.raw`(?:rupees?|rupaye|rupay|rs|bucks|₹|रुपये|रुपए|रुपय)`;
 const LIMITS = [
+  new RegExp(String.raw`(?<![\p{L}])${RANGE}${AMOUNT}${NOT_A_TOTAL}`, "iu"),
+  new RegExp(String.raw`(?<![\d,.])\d[\d,]*\s*(?:to|se|-|–)\s*(?=\d[\d,]*\s*(?:${MONEY}|ke beech)(?![\p{L}]))${AMOUNT}`, "iu"),
+  new RegExp(String.raw`(?<![\p{L}])in\s*(?=(?:₹|rs\.?)\s*\d|\d[\d,]*\s*${MONEY}(?![\p{L}]))${AMOUNT}${NOT_A_TOTAL}`, "iu"),
+  new RegExp(String.raw`(?<![\d,.])(?=(?:₹|rs\.?)\s*\d|\d[\d,]*\s*${MONEY})${AMOUNT}\s*(?:mein|me|में)(?![\p{L}\p{M}])`, "iu"),
   new RegExp(String.raw`(?<![\p{L}])(?:${BEFORE})\s*${AMOUNT}${NOT_A_TOTAL}`, "iu"),
   new RegExp(String.raw`(?<![\d,.])${AMOUNT}\s*(?:${AFTER})(?![\p{L}\p{M}])`, "iu"),
   new RegExp(String.raw`(?<![\p{L}])${HAVE}${AMOUNT}${NOT_A_TOTAL}`, "iu"),
@@ -56,7 +65,7 @@ export function statedLimit(messages: UIMessage[]): number | null {
       if (ordered) limit = null;
       continue;
     }
-    const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ")
+    const text = userText(message)
       .replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - "०".charCodeAt(0)));
     const stated = readAmount(LIMITS, text);
     const raised = readAmount(RAISED, text);
