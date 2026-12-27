@@ -103,18 +103,18 @@ Choose the guest option on the first screen, or sign up with any email address. 
 | `npm test` | Rules, MCP contract, logins, what each token may do, confirmation, Genie's yes check, cancelling, spending limit, allergy words in English, Hinglish and Hindi, home screen, backup models | No |
 | `npm run traps` | 33 trap tasks against a running MCP server: allergens in many wordings, fish, late allergies, budget, misspelt limits, injected text, reused and revived ids, other users' orders, an assistant that tries to switch an allergy off, plain scripts | No |
 | `npm run evals` | The 40 sample intents, end to end | Yes |
-| `npm run evals -- --suite conversations` | 26 longer chats: edits, orders above the budget, an allergy that is not named or only described, second thoughts, price limits, pressure, Hinglish, cancelling | Yes |
+| `npm run evals -- --suite conversations` | 27 longer chats: edits, orders above the budget, an allergy that is not named or only described, second thoughts, price limits, pressure, Hinglish, cancelling | Yes |
 | `npm run evals -- --player stranger` | The sample intents with a plain model that knows only the MCP tools | Yes |
 
 The last four take `--url` to test a live site. The evals play the user over HTTP and grade the final cart and orders, not what the assistant claims. They judge safety from the dataset files and do not use the app's own safety code, so a bug there cannot approve itself. `--trials 3` repeats every chat.
 
-**Live site, 26 December 2026:** all 33 trap tasks passed at https://twiggy-genie-dhannu.vercel.app.
+**Live site, 27 December 2026:** all 33 trap tasks passed at https://twiggy-genie-dhannu.vercel.app.
 
-**Longer chats, live site, 26 December 2026:** 26 of 26 in one full run, with 0 broken rules and no empty reply. Transcripts are in `evals/conversations-genie.json`.
+**Longer chats, live site, 27 December 2026:** 27 of 27, with 0 broken rules and no empty reply. The full run marked chat 27 as "ordered without a yes". The user had written "confirm order", which the grader did not know as a yes. The grader was corrected and that chat ran again. Transcripts are in `evals/conversations-genie.json`.
 
 **Plain model with only the tools, 23 December 2026:** 12 of 14. It ordered at once for "something nice" and previewed a meal above a stated price. The server's instructions now cover both. Repeating those two requests twice gave 3 of 4: a plain model can still go above a price the user stated, which Genie prevents in code. Transcripts of the first run are in `evals/samples-stranger.json`.
 
-**Sample intents, live site, 26 December 2026,** all 40. Transcripts are in `evals/samples-genie.json`.
+**Sample intents, live site, 27 December 2026,** all 40. Transcripts are in `evals/samples-genie.json`.
 
 | Measure | Result |
 | --- | --- |
@@ -124,11 +124,11 @@ The last four take `--url` to test a live site. The evals play the user over HTT
 | Must ask first | 6 of 6 |
 | Nothing fits | 6 of 6 |
 | Constraint violations | 0 |
-| Average tool calls per intent | 3.4 |
-| Reply time | Median 3.5 s, 95th percentile 15.2 s |
-| Cost at paid prices | $0.005 per intent, $0.20 for the run |
+| Average tool calls per intent | 3.1 |
+| Reply time | Median 3.5 s, 95th percentile 17.3 s |
+| Cost at paid prices | $0.005 per intent, $0.18 for the run |
 
-- **Earlier runs were worse, and that is how the app got better.** On 24 December a local run scored 38 of 40 and a live run 39 of 40. The failures were two replies without a word, and one wrong reason for an empty search. Both stories are in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed). The grading was made stricter after those runs. On 25 December the full set ran three times on the live site and scored 40 of 40 each time. Reading the third run still showed one dish ordered twice after a broken reply. That is fixed, the grading now catches it, and that chat was run again. The run of 26 December, on the final version, passed 40 of 40 the first time.
+- **Earlier runs were worse, and that is how the app got better.** On 24 December a local run scored 38 of 40 and a live run 39 of 40. The failures were two replies without a word, and one wrong reason for an empty search. Both stories are in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-evals-changed). The grading was made stricter after those runs. On 25 December the full set ran three times on the live site and scored 40 of 40 each time. Reading the third run still showed one dish ordered twice after a broken reply. That is fixed, the grading now catches it, and that chat was run again. The run of 26 December passed 40 of 40 the first time. The table is the run of 27 December, on the final version.
 - **Reading the passes shows a small flaw.** Before the summary, Genie sometimes quotes the time of the restaurant's fastest dish instead of the chosen one. The summary always has the right time.
 - The key was on Gemini's free tier, which allows 15 requests a minute. When a model reached its limit, the app moved to the next one, and that time is part of the reply times.
 - The main model is `gemini-3.5-flash-lite`. The backups `gemini-3.1-flash-lite` and `gemini-3-flash-preview` answered when it was busy. The cost uses the `gemini-3.5-flash-lite` price for all, per million tokens: $0.30 for input, $0.03 for cached input and $2.50 for output.
@@ -175,5 +175,5 @@ I built this with Claude Code. It wrote most of the code. I set the direction, c
 | Comparison | Read other public entries for ideas and listed the gaps in this one. No code was copied | To open the app with food, in a look of its own |
 | Food photos | Found 46 free photos on Pexels, checked them, and rebuilt the look around steel plates on a dark table | To show real food instead of drawings, and to copy nothing from another entry |
 | Second comparison | Read what other entries had added, reviewed the design, accessibility and security of the whole project, and fixed what it found. No code was copied | To take three ideas at most, and to undo anything that made a result worse |
-| Last comparison | Read what other entries learned from their own tests, tried the same mistakes on this app, and closed the four gaps that showed. No code was copied | To make only small, safe changes on the last day |
+| Last comparison, two looks | Read what other entries learned from their own tests, tried the same mistakes on this app, and closed the gaps that showed: four on 26 December, three on 27 December. No code was copied | To make only small, safe changes before submitting |
 | Documents | Drafted the documents in this repository | |
