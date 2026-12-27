@@ -22,7 +22,7 @@ export interface SearchFilters {
   limit?: number;
 }
 
-export type SearchOrder = "rating" | "price" | "eta" | "spice";
+export type SearchOrder = "rating" | "price" | "price_high" | "eta" | "spice";
 interface Match { dish: Dish; restaurant: Restaurant; eta: number; named: number }
 
 const DISHES_PER_RESTAURANT = 4;
@@ -172,6 +172,7 @@ const byRating = (a: Match, b: Match) =>
 const BEST_FIRST: Record<SearchOrder, (a: Match, b: Match) => number> = {
   rating: (a, b) => b.named - a.named || byRating(a, b),
   price: (a, b) => a.dish.price - b.dish.price || byRating(a, b),
+  price_high: (a, b) => b.dish.price - a.dish.price || byRating(a, b),
   eta: (a, b) => a.eta - b.eta || byRating(a, b),
   spice: (a, b) => b.dish.spiceLevel - a.dish.spiceLevel || byRating(a, b),
 };

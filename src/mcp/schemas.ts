@@ -30,8 +30,8 @@ export const inputs = {
     max_spice: number().int().min(0).max(5).optional().describe("Use 2 for mild or light"),
     avoid_allergens: avoidAllergens,
     diet,
-    sort: z.enum(["rating", "price", "eta", "spice"]).optional()
-      .describe('Best first: "price" is cheapest, "eta" is fastest, "spice" is hottest. Without it, dishes named in the query come first, then the best rated.'),
+    sort: z.enum(["rating", "price", "price_high", "eta", "spice"]).optional()
+      .describe('Best first: "price" is cheapest, "price_high" is most expensive, "eta" is fastest, "spice" is hottest. Without it, dishes named in the query come first, then the best rated.'),
     limit: number().int().min(1).max(20).optional().describe("How many restaurants to return"),
   })),
   get_menu: forgiving(z.object({

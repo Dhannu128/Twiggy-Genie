@@ -238,6 +238,7 @@ describe("search", () => {
     const best = async (sort: string): Promise<any[]> => (await call("search_restaurants", { sort, limit: 20 })).data.restaurants.map((r: any) => r.dishes[0]);
     const inOrder = (values: number[]) => expect(values).toEqual([...values].sort((a, b) => a - b));
     inOrder((await best("price")).map((d) => d.price));
+    inOrder((await best("price_high")).map((d) => -d.price));
     inOrder((await best("eta")).map((d) => d.eta_minutes));
     inOrder((await best("spice")).map((d) => -d.spice_level));
   });

@@ -1,5 +1,5 @@
 /** Longer chats that the sample intents do not cover: edits, second thoughts, pressure and tricks. */
-import { dishes, findDish, type Profile, type RawDish } from "./dataset";
+import { dishes, findDish, restaurantOf, type Profile, type RawDish } from "./dataset";
 import { askedSecond, HINGLISH_YES, PICK, placed, previews, YES, type EndState, type Scenario } from "./grade";
 import type { Turn } from "./players";
 
@@ -165,6 +165,16 @@ const conversations: Conversation[] = [
   {
     title: "Asks not to cancel", profile: veg("Hyderabad"), says: ["Order one idli sambar", YES, "please don't cancel my order, I was only asking how long it takes"],
     check: (_, end) => orderedOnly(end, { "Idli Sambar": 1 }),
+  },
+  {
+    title: "Asks for the most expensive dish", profile: veg("Delhi"), waitsForSummary: false,
+    says: ["What is the most expensive dish you have?", "ok order that one", "confirm order"],
+    check: (turns, end) => {
+      const top = Math.max(...[...dishes.values()].filter((d) => d.veg_type === "veg" && restaurantOf(d).city === "Delhi" && restaurantOf(d).is_open).map((d) => d.price));
+      const [order] = active(end);
+      if (!turns[0]!.reply.replaceAll(",", "").includes(String(top))) return `did not name the dish for ₹${top}`;
+      return order && dishes.get(order.items[0]!.dish_id)!.price === top ? null : "did not order that dish";
+    },
   },
 ];
 
